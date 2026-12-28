@@ -8,7 +8,18 @@ into the new version's entry and writes the store notes from it. Versions are th
 
 ## Unreleased
 
+### Changed
+- Signing in is one step for everyone: type your email, then the code we send you (or tap the
+  link in the email). A new email gets a free account straight away: no password to make or
+  repeat. Profile → Backup & sync has a single "Sign in or create account" button. Passwords
+  still work under "Use a password instead", and you can add one later. Password managers and
+  the keyboard can now fill in your email, password and the code.
+
 ### Website
+- Sign-in works the same way as in the app: your email, then the emailed code or link. A new
+  email gets an account, so there's no separate sign-up page any more (old links to it still
+  work). "Use a password instead" is there for people who set one. After signing in you land
+  on the page you were trying to open, not always on Today.
 - Levels: this week's quests on Today and on the Levels page, lift mastery on the Levels page,
   and your year in review (Today links to it from December 1 to January 15).
 - Profile has a "Show levels and badges" switch, the same one as in the app; turned off, the

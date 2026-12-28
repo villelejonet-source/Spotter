@@ -2,6 +2,8 @@
     <string name="session_minimize">Minimize workout</string>
     <string name="session_finish">Finish</string>
     <string name="session_lighter">Lighter session</string>
+    <string name="session_steer_apply">Change the workout</string>
+    <string name="session_steer_note">Sets you've ticked stay. The rest are filled in from your plan again, so changes you made to them are replaced.</string>
     <string name="five31_week">5/3/1 · Week %1$d of 3 · training max %2$s</string>
     <string name="five31_deload_week">5/3/1 · Deload week · training max %1$s</string>
     <plurals name="five31_amrap">
@@ -63,7 +65,7 @@
     <string name="progress_hold_hard">Holding the weight: last time was harder than planned.</string>
     <string name="progress_repeat">Same weight again: aim for the target reps.</string>
     <string name="progress_reset">10% lighter after two tough sessions. Build back up.</string>
-    <string name="progress_deload">Lighter week: fewer sets, about 10% less weight. Recover and come back stronger.</string>
+    <string name="progress_deload">Lighter session: easier than planned, and it doesn't count against your progress.</string>
     <string name="progress_bodyweight_top">Top of the range: add weight or try a harder variation.</string>
 
     <string name="exercise_note">Exercise note</string>

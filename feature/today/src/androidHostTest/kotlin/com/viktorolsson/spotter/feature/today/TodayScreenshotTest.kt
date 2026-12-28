@@ -214,32 +214,33 @@ class TodayScreenshotTest {
     fun healthIntro_light() = capture("today_health_intro_light", false, next(), healthIntro = true)
 
     @Test
-    fun checkInMeasuredLow_light() = captureCheckIn("today_checkin_measured_low_light", false, readiness = null, measured = lowReadiness)
+    fun checkInMeasuredLow_light() = captureCheckIn("today_checkin_measured_low_light", false, measured = lowReadiness)
 
     @Test
-    fun checkInMeasuredGood_dark() = captureCheckIn("today_checkin_measured_good_dark", true, readiness = null, measured = goodReadiness)
+    fun checkInMeasuredGood_dark() = captureCheckIn("today_checkin_measured_good_dark", true, measured = goodReadiness)
 
     @Test
     fun checkInMeasuredLow_largeFont() =
-        captureCheckIn("today_checkin_measured_low_font_1_6", false, readiness = null, fontScale = 1.6f, measured = lowReadiness)
+        captureCheckIn("today_checkin_measured_low_font_1_6", false, fontScale = 1.6f, measured = lowReadiness)
 
-    private fun captureCheckIn(name: String, dark: Boolean, readiness: Int?, fontScale: Float = 1f, measured: Readiness? = null) = captureRoboImage(
+    private fun captureCheckIn(name: String, dark: Boolean, fontScale: Float = 1f, measured: Readiness? = null, canSteer: Boolean = true) = captureRoboImage(
         "src/test/screenshots/$name.png",
         roborazziComposeOptions = RoborazziComposeOptions { fontScale(fontScale) },
     ) {
         SpotterTheme(darkTheme = dark) {
-            Surface { CheckInContent(readiness, inDeloadWeek = false, measured = measured, onPick = {}, onStart = { _, _ -> }) }
+            Surface { CheckInContent(canSteer, measured, onPick = {}, onSteer = {}, onStart = {}) }
         }
     }
 
     @Test
-    fun checkIn_light() = captureCheckIn("today_checkin_light", false, readiness = null)
+    fun checkIn_light() = captureCheckIn("today_checkin_light", false)
 
     @Test
-    fun checkIn_largeFont() = captureCheckIn("today_checkin_font_1_6", false, readiness = null, fontScale = 1.6f)
+    fun checkIn_largeFont() = captureCheckIn("today_checkin_font_1_6", false, fontScale = 1.6f)
 
+    /** A deload week or a free workout: nothing to make easier. */
     @Test
-    fun checkInLighter_dark() = captureCheckIn("today_checkin_lighter_dark", true, readiness = 2)
+    fun checkInNothingToSteer_dark() = captureCheckIn("today_checkin_no_steer_dark", true, canSteer = false)
 
     @Test
     fun nextWorkout_light() = capture("today_next_light", false, next())

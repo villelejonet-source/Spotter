@@ -32,6 +32,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -169,12 +170,15 @@ internal fun TodayRoute(
         onHealthIntroDismiss = viewModel::dismissHealthIntro,
     )
     if (checkingIn) {
+        val steerPreview by viewModel.steerPreview.collectAsStateWithLifecycle()
+        LaunchedEffect(uiState.dayToStart?.id) { viewModel.loadSteerPreview() }
         CheckInSheet(
-            inDeloadWeek = uiState.deloadUntil != null,
+            canSteer = uiState.dayToStart != null && uiState.deloadUntil == null,
+            preview = steerPreview,
             measured = readiness,
-            onStart = { readiness, lighter ->
+            onStart = { readiness, steer ->
                 checkingIn = false
-                viewModel.startNext(readiness, lighter, onOpenSession)
+                viewModel.startNext(readiness, steer, onOpenSession)
             },
             onDismiss = { checkingIn = false },
         )

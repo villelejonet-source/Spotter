@@ -10,14 +10,19 @@ import com.viktorolsson.spotter.core.model.Goal
 import com.viktorolsson.spotter.core.model.Plan
 import com.viktorolsson.spotter.core.model.PlanDay
 import com.viktorolsson.spotter.core.model.PlanExercise
+import com.viktorolsson.spotter.core.model.ProgressionReason
 import com.viktorolsson.spotter.core.model.ProgressionRule
 import com.viktorolsson.spotter.core.model.SessionExercise
+import com.viktorolsson.spotter.core.model.SessionSteer
 import com.viktorolsson.spotter.core.model.SplitType
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
+import kotlinx.datetime.TimeZone
+import kotlinx.datetime.todayIn
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -30,6 +35,7 @@ class FiveThreeOneRepositoryTest {
     private lateinit var db: SpotterDatabase
     private lateinit var plans: PlanRepository
     private lateinit var workouts: WorkoutRepository
+    private lateinit var prefs: UserPreferencesRepository
     private val clock = MutableClock(Instant.parse("2026-11-02T10:00:00Z"))
 
     @Before
@@ -37,8 +43,9 @@ class FiveThreeOneRepositoryTest {
         db = testDatabase()
         val seed = parseExerciseSeed(File("catalog/exercises.json").readText())
         db.exerciseDao().upsertAll(seed.exercises.map(SeedExercise::toEntity))
+        prefs = testPreferences(db)
         plans = PlanRepository(db, db.planDao())
-        workouts = WorkoutRepository(db, db.workoutDao(), db.planDao(), db.exerciseDao(), testPreferences(db), clock)
+        workouts = WorkoutRepository(db, db.workoutDao(), db.planDao(), db.exerciseDao(), prefs, clock)
         val bench = PlanExercise(
             0, db.exerciseDao().getById("barbell-bench-press")!!.toModel(), 0, 3, 5, 5, null, 180, ProgressionRule.LINEAR, null, null,
             trainingMaxKg = 100.0, cycleWeek = 1,
@@ -52,8 +59,8 @@ class FiveThreeOneRepositoryTest {
     private suspend fun planBench() = plans.observeActivePlan().first()!!.days.single().exercises.single()
 
     /** Starts the bench day and does every set as planned, the AMRAP set for [amrapReps]. */
-    private suspend fun doBench(amrapReps: Int? = null, lighter: Boolean? = null): SessionExercise {
-        val sessionId = workouts.startPlannedWorkout(plans.observeNextDay().first()!!.id, lighter = lighter)
+    private suspend fun doBench(amrapReps: Int? = null, steer: SessionSteer? = null): SessionExercise {
+        val sessionId = workouts.startPlannedWorkout(plans.observeNextDay().first()!!.id, steer = steer)
         val bench = workouts.getSession(sessionId)!!.exercises.single()
         bench.sets.forEach { set ->
             if (set.isAmrap && amrapReps != null) workouts.updateSetValues(set.id, set.weightKg, amrapReps, null)
@@ -83,8 +90,29 @@ class FiveThreeOneRepositoryTest {
     }
 
     @Test
-    fun aLighterSessionDoesTheDeloadLoadsWithoutUsingUpTheWeek() = runTest {
-        val lighter = doBench(lighter = true)
+    fun anEasedSessionMakesThisWeekEasierWithoutUsingItUp() = runTest {
+        val eased = doBench(steer = SessionSteer.WEIGHT)
+        assertEquals(1, eased.cycleWeek)
+        assertEquals(ProgressionReason.DELOAD, eased.progressionReason)
+        assertEquals(listOf(57.5, 67.5, 75.0), eased.sets.map { it.weightKg })
+        assertTrue(eased.sets.none { it.isAmrap })
+        assertEquals(1, planBench().cycleWeek)
+        assertEquals(100.0, planBench().trainingMaxKg!!, 0.001)
+    }
+
+    @Test
+    fun goingBackToThePlanAfterEasedSetsDoesNotUseUpTheWeek() = runTest {
+        val id = workouts.startPlannedWorkout(plans.observeNextDay().first()!!.id, steer = SessionSteer.WEIGHT)
+        workouts.getSession(id)!!.exercises.single().sets.forEach { workouts.toggleSetCompleted(it.id) }
+        workouts.steerSession(id, SessionSteer.AS_PLANNED)
+        workouts.finishWorkout(id)
+        assertEquals(1, planBench().cycleWeek)
+    }
+
+    @Test
+    fun aDeloadWeekDoesTheDeloadLoadsWithoutUsingUpTheWeek() = runTest {
+        prefs.setDeloadUntil(clock.todayIn(TimeZone.currentSystemDefault()))
+        val lighter = doBench()
         assertEquals(listOf(40.0, 50.0, 60.0), lighter.sets.map { it.weightKg })
         assertEquals(1, planBench().cycleWeek)
         assertEquals(100.0, planBench().trainingMaxKg!!, 0.001)

@@ -26,7 +26,7 @@ data class WorkoutSessionEntity(
     val notes: String?,
     /** 1–10 session RPE, optional. */
     val perceivedDifficulty: Int?,
-    /** Lighter deload-week session; excluded from progression and plateau history. */
+    /** Lighter session, in a deload week or by choice for one day (SessionSteer); excluded from progression and plateau history. */
     @ColumnInfo(defaultValue = "0")
     val isDeload: Boolean = false,
     /** How the user felt before starting, 1 (low) to 5 (great); null when skipped. */

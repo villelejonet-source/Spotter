@@ -3,12 +3,14 @@ package com.viktorolsson.spotter.core.engine
 import com.viktorolsson.spotter.core.engine.Fixtures.byId
 import com.viktorolsson.spotter.core.model.ProgressionReason
 import com.viktorolsson.spotter.core.model.ProgressionRule
+import com.viktorolsson.spotter.core.model.SessionSteer
 import com.viktorolsson.spotter.core.model.WeightUnit
 import com.viktorolsson.spotter.core.model.fromKg
 import com.viktorolsson.spotter.core.model.toKg
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 class ProgressionTest {
     private fun input(
@@ -205,5 +207,63 @@ class ProgressionTest {
         assertEquals(ProgressionReason.REPEAT, target.reason)
         assertEquals(listOf(60.0, 60.0, 60.0), target.weights())
         assertEquals(listOf(8, 8, 8), target.reps())
+    }
+
+    private val bench = byId.getValue("barbell-bench-press")
+
+    private fun ease(steer: SessionSteer, sets: List<SetTarget>, id: String = "barbell-bench-press") =
+        Deload.ease(sets, steer, byId.getValue(id), WeightUnit.KG)
+
+    @Test
+    fun `each choice makes only what it names easier`() {
+        val planned = List(3) { SetTarget(80.0, 9) }
+        assertEquals(planned, ease(SessionSteer.AS_PLANNED, planned))
+        assertEquals(List(2) { SetTarget(70.0, 9) }, ease(SessionSteer.WEIGHT_AND_SETS, planned)) // 72 rounds down to a plate
+        assertEquals(List(3) { SetTarget(70.0, 9) }, ease(SessionSteer.WEIGHT, planned))
+        assertEquals(List(2) { SetTarget(80.0, 9) }, ease(SessionSteer.SETS, planned))
+        assertEquals(List(3) { SetTarget(80.0, 7) }, ease(SessionSteer.REPS, planned))
+    }
+
+    @Test
+    fun `a deload week cuts sets and weight and drops reps to the bottom of the range`() {
+        assertEquals(List(2) { SetTarget(70.0, 6) }, Deload.lighten(List(3) { SetTarget(80.0, 9) }, bench, repMin = 6, WeightUnit.KG))
+    }
+
+    @Test
+    fun `fewer sets never goes under two`() {
+        fun left(planned: Int) = ease(SessionSteer.SETS, List(planned) { SetTarget(80.0, 8) }).size
+        assertEquals(listOf(1, 2, 2, 2, 3, 4), (1..6).map(::left))
+    }
+
+    @Test
+    fun `fewer reps takes off at least one and leaves at least one`() {
+        fun left(planned: Int) = ease(SessionSteer.REPS, listOf(SetTarget(80.0, planned))).single().reps
+        assertEquals(listOf(1, 1, 2, 4, 6, 8, 10, 12), listOf(1, 2, 3, 5, 8, 10, 12, 15).map(::left))
+    }
+
+    @Test
+    fun `fewer reps shortens a hold in five second steps`() {
+        fun left(planned: Int) = ease(SessionSteer.REPS, listOf(SetTarget(null, planned)), "plank").single().reps
+        assertEquals(listOf(3, 5, 5, 25, 50), listOf(3, 5, 10, 30, 60).map(::left))
+    }
+
+    @Test
+    fun `less weight leaves bodyweight work as planned and never adds weight`() {
+        val pullUps = List(3) { SetTarget(null, 8) }
+        assertEquals(pullUps, ease(SessionSteer.WEIGHT, pullUps, "pull-up"))
+        // The empty bar is as light as it gets, also for someone who logs a 15 kg one.
+        assertEquals(20.0, ease(SessionSteer.WEIGHT, listOf(SetTarget(20.0, 8))).single().weightKg)
+        assertEquals(15.0, ease(SessionSteer.WEIGHT, listOf(SetTarget(15.0, 8))).single().weightKg)
+    }
+
+    @Test
+    fun `an eased 5-3-1 session keeps its week but has no AMRAP set`() {
+        val week1 = FiveThreeOne.targets(100.0, week = 1, bench, WeightUnit.KG)
+        assertEquals(listOf(57.5, 67.5, 75.0), ease(SessionSteer.WEIGHT, week1).map { it.weightKg })
+        assertEquals(listOf(65.0, 75.0), ease(SessionSteer.SETS, week1).map { it.weightKg })
+        assertEquals(listOf(4, 4, 4), ease(SessionSteer.REPS, week1).map { it.reps })
+        SessionSteer.entries.filter { it != SessionSteer.AS_PLANNED }.forEach { steer ->
+            assertTrue(ease(steer, week1).none { it.amrap }, "$steer")
+        }
     }
 }

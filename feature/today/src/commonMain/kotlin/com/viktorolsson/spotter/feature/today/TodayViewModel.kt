@@ -17,6 +17,7 @@ import com.viktorolsson.spotter.core.data.repository.WorkoutRepository
 import com.viktorolsson.spotter.core.engine.LiftOption
 import com.viktorolsson.spotter.core.engine.PlanReview
 import com.viktorolsson.spotter.core.engine.StalledLift
+import com.viktorolsson.spotter.core.engine.SteerPreview
 import com.viktorolsson.spotter.core.model.HealthAvailability
 import com.viktorolsson.spotter.core.model.Level
 import com.viktorolsson.spotter.core.model.Readiness
@@ -24,6 +25,7 @@ import com.viktorolsson.spotter.core.model.WeekQuests
 import com.viktorolsson.spotter.core.model.YearInReview
 import com.viktorolsson.spotter.core.model.PlanDay
 import com.viktorolsson.spotter.core.model.ScheduledWorkout
+import com.viktorolsson.spotter.core.model.SessionSteer
 import com.viktorolsson.spotter.core.model.TrainedDay
 import com.viktorolsson.spotter.core.model.TrainingWeek
 import com.viktorolsson.spotter.core.model.WeightUnit
@@ -75,7 +77,10 @@ data class TodayUiState(
     val upcoming: List<ScheduledWorkout> = emptyList(),
     /** Null until the first workout is finished. */
     val dashboard: Dashboard? = null,
-)
+) {
+    /** The plan day "Start workout" starts; null for a scheduled free workout, or with nothing to start. */
+    val dayToStart: PlanDay? get() = if (scheduledToday != null) scheduledDay else nextDay
+}
 
 /** The level card on Today. */
 data class TodayLevel(
@@ -250,16 +255,26 @@ class TodayViewModel(
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), TodayUiState())
 
+    private val _steerPreview = MutableStateFlow<SteerPreview?>(null)
+
+    /** What each "make it easier" choice does to one lift of [TodayUiState.dayToStart]; null until loaded. */
+    val steerPreview: StateFlow<SteerPreview?> = _steerPreview.asStateFlow()
+
+    fun loadSteerPreview() = viewModelScope.launchReporting(errors, Failure.ACTION) {
+        _steerPreview.value = null
+        _steerPreview.value = uiState.value.dayToStart?.let { workoutRepository.steerPreview(it.id) }
+    }
+
     /**
      * Starts today's scheduled workout if there is one, otherwise the plan's next day.
-     * [readiness] and [lighter] come from the check-in; null leaves them unset.
+     * [readiness] and [steer] come from the check-in; null leaves them unset.
      */
-    fun startNext(readiness: Int? = null, lighter: Boolean? = null, onStarted: (Long) -> Unit) = viewModelScope.launchReporting(errors, Failure.ACTION) {
+    fun startNext(readiness: Int? = null, steer: SessionSteer? = null, onStarted: (Long) -> Unit) = viewModelScope.launchReporting(errors, Failure.ACTION) {
         val state = uiState.value
         val scheduled = state.scheduledToday
         when {
-            scheduled != null -> onStarted(scheduleRepository.start(scheduled, readiness, lighter))
-            state.nextDay != null -> onStarted(workoutRepository.startPlannedWorkout(state.nextDay.id, readiness, lighter))
+            scheduled != null -> onStarted(scheduleRepository.start(scheduled, readiness, steer))
+            state.nextDay != null -> onStarted(workoutRepository.startPlannedWorkout(state.nextDay.id, readiness, steer))
         }
     }
 

@@ -15,7 +15,10 @@ import com.viktorolsson.spotter.core.model.WeightUnit
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.datetime.LocalDate
+import kotlin.time.Instant
 
 class UserPreferencesRepository(
     private val dataStore: DataStore<Preferences>,
@@ -39,6 +42,10 @@ class UserPreferencesRepository(
             planReviewSnoozedUntil = prefs[Keys.PLAN_REVIEW_SNOOZED_UNTIL]?.let(LocalDate::fromEpochDays),
             showLevels = prefs[Keys.SHOW_LEVELS] ?: defaults.showLevels,
             levelsIntroSeen = prefs[Keys.LEVELS_INTRO_SEEN] ?: defaults.levelsIntroSeen,
+            healthExportSince = prefs[Keys.HEALTH_EXPORT_SINCE]?.let(Instant::fromEpochMilliseconds),
+            healthReadiness = prefs[Keys.HEALTH_READINESS] ?: defaults.healthReadiness,
+            healthDevice = prefs[Keys.HEALTH_DEVICE],
+            healthIntroDismissed = prefs[Keys.HEALTH_INTRO_DISMISSED] ?: defaults.healthIntroDismissed,
         )
     }
 
@@ -88,12 +95,66 @@ class UserPreferencesRepository(
         dataStore.edit { it[Keys.ONBOARDING_COMPLETED] = done }
     }
 
+    /**
+     * Like the unit, the switch is one setting with the synced profile's `showLevels`: it's
+     * set in both here, and [reconcileShowLevels] brings the profile's value back after a sync.
+     * Before there's a profile it's kept here, and handed over once onboarding makes one.
+     */
     suspend fun setShowLevels(show: Boolean) {
-        dataStore.edit { it[Keys.SHOW_LEVELS] = show }
+        reconcile.withLock {
+            val profile = profileDao.get()
+            dataStore.edit {
+                it[Keys.SHOW_LEVELS] = show
+                if (profile != null) it[Keys.SHOW_LEVELS_IN_PROFILE] = true
+            }
+            if (profile != null && profile.showLevels != show) profileDao.upsert(profile.copy(showLevels = show))
+        }
     }
+
+    /**
+     * Brings the switch and the profile into step (on start and after each sync). The switch
+     * used to live on the phone only, so the first time a phone that had turned it off has a
+     * profile, that choice goes into the profile; from then on the profile wins.
+     */
+    suspend fun reconcileShowLevels() = reconcile.withLock {
+        var profile = profileDao.get() ?: return@withLock
+        val prefs = dataStore.data.first()
+        if (prefs[Keys.SHOW_LEVELS_IN_PROFILE] != true) {
+            if (prefs[Keys.SHOW_LEVELS] == false && profile.showLevels) {
+                profile = profile.copy(showLevels = false)
+                profileDao.upsert(profile)
+            }
+            dataStore.edit { it[Keys.SHOW_LEVELS_IN_PROFILE] = true }
+        }
+        if ((prefs[Keys.SHOW_LEVELS] ?: defaults.showLevels) != profile.showLevels) {
+            dataStore.edit { it[Keys.SHOW_LEVELS] = profile.showLevels }
+        }
+    }
+
+    private val reconcile = Mutex()
 
     suspend fun setLevelsIntroSeen() {
         dataStore.edit { it[Keys.LEVELS_INTRO_SEEN] = true }
+    }
+
+    /** Saving workouts to the health store of the phone [device]: on from [since], off when null. */
+    suspend fun setHealthExportSince(since: Instant?, device: String) {
+        dataStore.edit {
+            if (since == null) it.remove(Keys.HEALTH_EXPORT_SINCE) else it[Keys.HEALTH_EXPORT_SINCE] = since.toEpochMilliseconds()
+            it[Keys.HEALTH_DEVICE] = device
+        }
+    }
+
+    /** Reading sleep and recovery from the health store of the phone [device]. */
+    suspend fun setHealthReadiness(on: Boolean, device: String) {
+        dataStore.edit {
+            it[Keys.HEALTH_READINESS] = on
+            it[Keys.HEALTH_DEVICE] = device
+        }
+    }
+
+    suspend fun setHealthIntroDismissed() {
+        dataStore.edit { it[Keys.HEALTH_INTRO_DISMISSED] = true }
     }
 
     /** The current unit preference, for callers that only need it once. */
@@ -112,6 +173,12 @@ class UserPreferencesRepository(
         val PLAN_REVIEW_SNOOZED_UNTIL = longPreferencesKey("plan_review_snoozed_until_epoch_day")
         val SHOW_LEVELS = booleanPreferencesKey("show_levels")
         val LEVELS_INTRO_SEEN = booleanPreferencesKey("levels_intro_seen")
+        val HEALTH_EXPORT_SINCE = longPreferencesKey("health_export_since_epoch_ms")
+        val HEALTH_READINESS = booleanPreferencesKey("health_readiness")
+        val HEALTH_DEVICE = stringPreferencesKey("health_device")
+        val HEALTH_INTRO_DISMISSED = booleanPreferencesKey("health_intro_dismissed")
+        /** The switch has been handed to the profile (see [reconcileShowLevels]). */
+        val SHOW_LEVELS_IN_PROFILE = booleanPreferencesKey("show_levels_in_profile")
     }
 }
 

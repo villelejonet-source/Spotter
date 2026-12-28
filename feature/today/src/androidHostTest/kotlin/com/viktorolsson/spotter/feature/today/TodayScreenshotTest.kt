@@ -1,48 +1,59 @@
 package com.viktorolsson.spotter.feature.today
 
-import androidx.test.ext.junit.runners.AndroidJUnit4
-import androidx.compose.ui.test.junit4.v2.createComposeRule
-import com.github.takahirom.roborazzi.ExperimentalRoborazziApi
-import com.github.takahirom.roborazzi.RobolectricDeviceQualifiers
-import com.github.takahirom.roborazzi.RoborazziComposeOptions
-import com.github.takahirom.roborazzi.captureRoboImage
-import com.github.takahirom.roborazzi.fontScale
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Surface
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.unit.dp
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.github.takahirom.roborazzi.ExperimentalRoborazziApi
+import com.github.takahirom.roborazzi.RobolectricDeviceQualifiers
+import com.github.takahirom.roborazzi.RoborazziComposeOptions
+import com.github.takahirom.roborazzi.captureRoboImage
+import com.github.takahirom.roborazzi.fontScale
+import com.viktorolsson.spotter.core.engine.Gamification
 import com.viktorolsson.spotter.core.engine.LiftTrend
 import com.viktorolsson.spotter.core.engine.LoggedSet
 import com.viktorolsson.spotter.core.engine.PlanReview
 import com.viktorolsson.spotter.core.engine.PlanSlot
 import com.viktorolsson.spotter.core.engine.Plateau
+import com.viktorolsson.spotter.core.engine.FixKind
+import com.viktorolsson.spotter.core.engine.LiftOption
 import com.viktorolsson.spotter.core.engine.StalledLift
 import com.viktorolsson.spotter.core.engine.SupportReason
-import com.viktorolsson.spotter.core.engine.SupportingExercise
-import com.viktorolsson.spotter.core.model.Mechanics
 import com.viktorolsson.spotter.core.model.MovementPattern
 import com.viktorolsson.spotter.core.model.Muscle
 import com.viktorolsson.spotter.core.model.ProgressionRule
+import com.viktorolsson.spotter.core.model.Quest
+import com.viktorolsson.spotter.core.model.QuestKind
+import com.viktorolsson.spotter.core.model.QuestProgress
+import com.viktorolsson.spotter.core.model.Readiness
+import com.viktorolsson.spotter.core.model.ReadinessLevel
+import com.viktorolsson.spotter.core.model.ReadinessReason
 import com.viktorolsson.spotter.core.model.RecommendationAction
+import com.viktorolsson.spotter.core.model.RecoverySignal
 import com.viktorolsson.spotter.core.model.ScheduledWorkout
 import com.viktorolsson.spotter.core.model.TrainedDay
+import com.viktorolsson.spotter.core.model.WeekQuests
 import com.viktorolsson.spotter.core.model.WeightUnit
+import com.viktorolsson.spotter.core.model.YearInReview
 import com.viktorolsson.spotter.core.model.weekStreak
 import com.viktorolsson.spotter.core.model.weeklyTotals
 import com.viktorolsson.spotter.core.ui.PreviewData
 import com.viktorolsson.spotter.core.ui.theme.SpotterTheme
-import org.junit.Rule
-import com.viktorolsson.spotter.core.engine.Gamification
-import org.junit.Test
-import org.junit.runner.RunWith
-import org.robolectric.annotation.Config
-import org.robolectric.annotation.GraphicsMode
 import kotlinx.datetime.DateTimeUnit
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.isoDayNumber
 import kotlinx.datetime.minus
+import org.junit.Rule
+import kotlin.time.Duration.Companion.hours
+import kotlin.time.Duration.Companion.minutes
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 
 @OptIn(ExperimentalRoborazziApi::class)
 @RunWith(AndroidJUnit4::class)
@@ -87,13 +98,15 @@ class TodayScreenshotTest {
         fontScale: Float = 1f,
         review: PlanReview? = null,
         level: TodayLevel? = null,
+        readiness: Readiness? = null,
+        healthIntro: Boolean = false,
     ) =
         captureRoboImage(
             "src/test/screenshots/$name.png",
             roborazziComposeOptions = RoborazziComposeOptions { fontScale(fontScale) },
         ) {
             SpotterTheme(darkTheme = dark, dynamicColor = dynamic) {
-                TodayScreen(state, review = review, onResume = {}, onStartNext = {}, onEmptyWorkout = {}, onOpenPlan = {}, onBuildPlan = {}, level = level)
+                TodayScreen(state, review = review, onResume = {}, onStartNext = {}, onEmptyWorkout = {}, onOpenPlan = {}, onBuildPlan = {}, level = level, readiness = readiness, healthIntro = healthIntro)
             }
         }
 
@@ -108,14 +121,35 @@ class TodayScreenshotTest {
     @Test
     fun levelIntro_largeFont() = capture("today_level_intro_font_1_6", false, next(), fontScale = 1.6f, level = level(intro = true))
 
+    /** Mid-week in December: two quests along, one done, and the year in review. */
+    private val questLevel = level(intro = false).copy(
+        quests = WeekQuests(
+            LocalDate(2026, 11, 30),
+            listOf(
+                QuestProgress(Quest(QuestKind.WORKOUTS, 3), 2, null),
+                QuestProgress(Quest(QuestKind.CHECK_INS, 3), 3, 7),
+                QuestProgress(Quest(QuestKind.RECORDS, 1), 0, null),
+            ),
+        ),
+        yearInReview = YearInReview(2026, 142, 7_950, 812_400.0, 37, 31_200, 1, 23, emptyList(), 10, "barbell-bench-press"),
+    )
+
+    @Test
+    fun quests_light() = capture("today_quests_light", false, next(), level = questLevel)
+
+    @Test
+    fun quests_dark() = capture("today_quests_dark", true, next(), level = questLevel)
+
+    @Test
+    fun quests_largeFont() = capture("today_quests_font_1_6", false, next(), fontScale = 1.6f, level = questLevel)
+
     /** Bench stalled at 80 × 6 for four weeks, with three helpers and a variation to pick from. */
     private val review = run {
         val bench = PreviewData.exercise()
         val row = PreviewData.exercise("barbell-row", "Barbell Row", MovementPattern.HORIZONTAL_PULL, primary = listOf(Muscle.UPPER_BACK))
         val slot = PlanSlot(1, 1, "Upper A", bench, 3, 6, 10, 1, ProgressionRule.DOUBLE_PROGRESSION)
-        fun add(id: String, name: String, reason: SupportReason, mechanics: Mechanics = Mechanics.COMPOUND) =
-            SupportingExercise(PreviewData.exercise(id, name, mechanics = mechanics), reason) to
-                RecommendationAction.AddExercise(1, "Upper A", id, name, 3, 6, 10, 2, 120)
+        fun add(id: String, name: String, reason: SupportReason) =
+            LiftOption(FixKind.SUPPORT, RecommendationAction.AddExercise(1, "Upper A", id, name, 3, 6, 10, 2, 120), reason)
         PlanReview(
             since = today.minus(28, DateTimeUnit.DAY),
             sessions = 11,
@@ -127,8 +161,8 @@ class TodayScreenshotTest {
                         add("incline-barbell-bench-press", "Incline Barbell Bench Press", SupportReason.UPPER_CHEST),
                         add("close-grip-bench-press", "Close-Grip Bench Press", SupportReason.TRICEPS),
                         add("seated-dumbbell-shoulder-press", "Seated Dumbbell Shoulder Press", SupportReason.SHOULDERS),
+                        LiftOption(FixKind.VARIATION, RecommendationAction.SwapVariation(1, bench.id, bench.name, "paused-bench-press", "Paused Bench Press", 5)),
                     ),
-                    RecommendationAction.SwapVariation(1, bench.id, bench.name, "paused-bench-press", "Paused Bench Press", 5),
                 ),
             ),
         )
@@ -143,7 +177,7 @@ class TodayScreenshotTest {
     ) {
         SpotterTheme(darkTheme = dark) {
             Surface {
-                PlanReviewContent(review, WeightUnit.KG, onApply = {}, onKeep = {}, initiallyPicked = setOf("barbell-bench-press|close-grip-bench-press"))
+                PlanReviewContent(review, WeightUnit.KG, onApply = {}, onKeep = {}, initiallyPicked = setOf("barbell-bench-press|SUPPORT|close-grip-bench-press"))
             }
         }
     }
@@ -157,12 +191,44 @@ class TodayScreenshotTest {
     @Test
     fun planReviewSheet_largeFont() = captureSheet("today_review_sheet_font_1_6", false, fontScale = 1.6f)
 
-    private fun captureCheckIn(name: String, dark: Boolean, readiness: Int?, fontScale: Float = 1f) = captureRoboImage(
+    private val lowReadiness = Readiness(
+        ReadinessLevel.VERY_LOW,
+        listOf(ReadinessReason.ShortSleep(5.hours + 10.minutes, 2.hours + 5.minutes), ReadinessReason.LowHrv(18), ReadinessReason.HighRestingHeartRate(6)),
+        missing = emptySet(), slept = 5.hours + 10.minutes,
+    )
+    /** Sleep only: the watch gave no heart rate variability or resting heart rate. */
+    private val goodReadiness = Readiness(
+        ReadinessLevel.GOOD, emptyList(), missing = setOf(RecoverySignal.HRV, RecoverySignal.RESTING_HEART_RATE), slept = 7.hours + 40.minutes,
+    )
+
+    @Test
+    fun readinessLow_light() = capture("today_readiness_low_light", false, next(), readiness = lowReadiness)
+
+    @Test
+    fun readinessGood_dark() = capture("today_readiness_good_dark", true, next(), readiness = goodReadiness)
+
+    @Test
+    fun readinessLow_largeFont() = capture("today_readiness_low_font_1_6", false, next(), fontScale = 1.6f, readiness = lowReadiness)
+
+    @Test
+    fun healthIntro_light() = capture("today_health_intro_light", false, next(), healthIntro = true)
+
+    @Test
+    fun checkInMeasuredLow_light() = captureCheckIn("today_checkin_measured_low_light", false, readiness = null, measured = lowReadiness)
+
+    @Test
+    fun checkInMeasuredGood_dark() = captureCheckIn("today_checkin_measured_good_dark", true, readiness = null, measured = goodReadiness)
+
+    @Test
+    fun checkInMeasuredLow_largeFont() =
+        captureCheckIn("today_checkin_measured_low_font_1_6", false, readiness = null, fontScale = 1.6f, measured = lowReadiness)
+
+    private fun captureCheckIn(name: String, dark: Boolean, readiness: Int?, fontScale: Float = 1f, measured: Readiness? = null) = captureRoboImage(
         "src/test/screenshots/$name.png",
         roborazziComposeOptions = RoborazziComposeOptions { fontScale(fontScale) },
     ) {
         SpotterTheme(darkTheme = dark) {
-            Surface { CheckInContent(readiness, inDeloadWeek = false, onPick = {}, onStart = { _, _ -> }) }
+            Surface { CheckInContent(readiness, inDeloadWeek = false, measured = measured, onPick = {}, onStart = { _, _ -> }) }
         }
     }
 

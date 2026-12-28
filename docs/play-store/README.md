@@ -18,8 +18,11 @@ personal accounts.
 | 6 | 1.0.0 | First 1.x release, marking the production launch. Fixes typing in the exercise picker's search (letters dropped, cursor jumping). Built from tag `v1.0.0`; live in production 2026-10-25 (full rollout), replaced by 1.1.0 on 2026-10-31. Release notes: `release-notes-1.0.0.txt`. |
 | 7 | 1.0.1 | Sync pulls only the signed-in account's rows (needed before trainers can read client data), and a device check-in on sync (install id, versionCode, schema version) for `/admin`. Never uploaded; superseded by 1.1.0, which includes it. Release notes: `release-notes-1.0.1.txt`. |
 | 8 | 1.1.0 | 1.0.1's sync changes, plus: set edits no longer lost (#22), comma decimals and shared training math (#23), errors shown instead of crashes (#27), "today" in the phone's time zone (#29). Built from `1dc101e` (tag `android-v1.1.0`); uploaded 2026-10-30, live in production since 2026-10-31. Release notes: `release-notes-1.1.0.txt`. |
-| 9 | 1.2.0 | The app redesign (#39–#43), delete a finished workout (#33), warm-up sets one at a time, a mobility warm-up panel and a periodic plan review (#45), instant tab switching (#48). Built from `aceb487` (tag `android-v1.2.0`); uploaded to production 2026-10-31, in review since 2026-10-31. Release notes: `release-notes-1.2.0.txt`. |
-| 10 | 1.2.1 | The bug sweep (#52–#71): restoring keeps workouts of deleted plans, suggestions on two phones, "None" progression, 0-rep sets, weighted holds and bodyweight plateaus, Today across midnight, a missed-sync race, double taps and set entry. Not uploaded yet; tag `android-v1.2.1` when it is. Release notes: `release-notes-1.2.1.txt`. |
+| 9 | 1.2.0 | The app redesign (#39–#43), delete a finished workout (#33), warm-up sets one at a time, a mobility warm-up panel and a periodic plan review (#45), instant tab switching (#48). Built from `aceb487` (tag `android-v1.2.0`); uploaded to production 2026-10-31, live in production, replaced by 1.4.0 on 2026-11-08. Release notes: `release-notes-1.2.0.txt`. |
+| 10 | 1.2.1 | The bug sweep (#52–#71): restoring keeps workouts of deleted plans, suggestions on two phones, "None" progression, 0-rep sets, weighted holds and bodyweight plateaus, Today across midnight, a missed-sync race, double taps and set entry. Never uploaded; superseded by 1.3.0, which includes it. Release notes: `release-notes-1.2.1.txt`. |
+| 11 | 1.3.0 | Levels and badges (#76–#77), 5/3/1 (#75), workout check-ins and lighter sessions (#73), progress that accounts for how you felt (#74), program cards and switching without the questionnaire (#81), plus 1.2.1's fixes. Never uploaded; superseded by 1.4.0, which includes it. Release notes: `release-notes-1.3.0.txt`. |
+| 12 | 1.4.0 | 1.3.0, plus weekly quests, lift mastery, year in review and share cards (#86), and progress suggestions that wait for the plan and help stalled lifts (#88). Built from `dccdc4d` (tag `android-v1.4.0`); uploaded and live in production since 2026-11-08. Release notes: `release-notes-1.4.0.txt`. |
+| 13 | 1.5.0 | Health Connect in both directions: saving finished workouts with estimated calories (#90), and recovery from sleep, heart rate variability and resting heart rate with a suggestion before a workout (#91). Needs the Health apps declaration (below) before upload. Not uploaded yet; tag `android-v1.5.0` when it is. Release notes: `release-notes-1.5.0.txt`. |
 
 Tag each uploaded build so it can be rebuilt exactly: `git tag android-v1.0.1 <commit>` from
 1.0.1 on (room for `ios-v…` tags later); earlier builds use `vX.Y.Z`. The `/release` Claude
@@ -90,7 +93,10 @@ seen before, on any track. Then add the build to the table above.
    - **Data safety**: see below.
    - **Data deletion**: the same URL (section "Deleting your data" describes in-app and email deletion).
    - **Foreground service permissions**: declare `FOREGROUND_SERVICE_SPECIAL_USE` with the text below.
-   - **Health apps declaration**: Spotter is a fitness app. It doesn't use Health Connect or sensors.
+   - **Health apps declaration**: Spotter is a fitness app. From the first release with "Save
+     workouts to Health Connect" it writes to Health Connect, and from the one with "Use sleep
+     and recovery" it reads three data types; see below. It
+     doesn't use sensors.
    - **Content rating**: questionnaire, category "Health & fitness"; no user-generated content.
    - **Target audience**: 18+ (strength training guidance).
    - **Ads**: no ads.
@@ -113,6 +119,26 @@ current recording is `docs/play-store/foreground-service-demo.mp4` on your machi
 the file is uploaded to Play Console by hand under the foreground-service declaration.
 Keep a copy with the upload key.
 
+### Health Connect declaration
+
+Needed before the first release whose bundle has the `android.permission.health.*`
+permissions (Play Console → App content → Health apps; the Health Connect questions are part
+of that form). Declare exactly the permissions in `core/data/src/androidMain/AndroidManifest.xml`:
+
+| Permission | Use case to enter |
+|---|---|
+| `WRITE_EXERCISE` | Fitness tracking. When the user turns on "Save workouts to Health Connect", each strength workout they finish in Spotter is written as an exercise session (type, start, end, title), so their other health apps count it. |
+| `WRITE_ACTIVE_CALORIES_BURNED` | Fitness tracking. The same workout's estimated active calories, calculated on the device from the logged sets and the user's profile. |
+
+| `READ_SLEEP` | Fitness tracking. When the user turns on "Use sleep and recovery", last night's sleep and the previous four weeks' are read to tell the user how recovered they are and to suggest a lighter strength session or a rest day before they start a workout. Processed on the device only; not stored, not transmitted. |
+| `READ_HEART_RATE_VARIABILITY` | Fitness tracking. The same suggestion: last night's heart rate variability against the user's own four-week normal. Processed on the device only; not stored, not transmitted. |
+| `READ_RESTING_HEART_RATE` | Fitness tracking. The same suggestion: resting heart rate against the user's own four-week normal. Processed on the device only; not stored, not transmitted. |
+
+The privacy policy linked in Play must be the one the app opens from Health
+Connect's permission screen (`HealthPrivacyActivity`): both are
+https://spotter.northstarsolutions.se/privacy. Add a read permission here, in the manifest and
+in the policy together.
+
 ### Data safety answers
 
 - **Does the app collect or share user data?** Yes, collected (only with the optional cloud
@@ -133,6 +159,11 @@ Keep a copy with the upload key.
 - No analytics or tracking services, no ads, no data sold or shared (the usage overview reads
   the backup database directly). Training data isn't in Google cloud backup
   (`data_extraction_rules.xml`).
+- Writing workouts to Health Connect is on the device, at the user's request, and isn't
+  collection or sharing in the Data safety sense: nothing is transmitted off the device.
+- Sleep, heart rate variability and resting heart rate read from Health Connect are processed
+  on the device and never transmitted or stored, so they aren't "collected" either. The
+  check-in score saved with a workout is already covered by *Health info*.
 
 ### Account deletion (required because the app has accounts)
 

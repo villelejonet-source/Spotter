@@ -8,57 +8,22 @@ into the new version's entry and writes the store notes from it. Versions are th
 
 ## Unreleased
 
-### App
+### Changed
 - Signing in is one step for everyone: type your email, then the code we send you (or tap the
   link in the email). A new email gets a free account straight away: no password to make or
   repeat. Profile → Backup & sync has a single "Sign in or create account" button. Passwords
   still work under "Use a password instead", and you can add one later. Password managers and
   the keyboard can now fill in your email, password and the code.
-- Programs: the plan screen says what kind of plan you're on, and "Change program" shows a card
-  for each way to train (Full body, Upper / Lower, Push / Pull / Legs and 5/3/1) with who it's
-  for, what a week looks like and how it progresses. The ones that suit your answers are marked.
-  Pick one to see the plan it would give you, then switch without redoing the questionnaire;
-  starting weights come from your recent bench, squat and deadlift, and your history is kept.
-  The last step of the questionnaire uses the same cards, and 5/3/1 now says it needs a barbell
-  instead of hiding.
-- Levels and badges: every workout earns XP (finishing it, its working sets, any PRs, a
-  check-in, and reaching your days a week), and XP levels you up from Fresh Chalk to Mythical
-  Beast. 23 badges to unlock, from First Rep and Piano Mover to Comeback Kid and Night Owl.
-  The summary after a workout shows the XP it earned, the level bar filling up and any new
-  badges; Today and Progress show your level, and Progress opens every badge. Your workouts so
-  far count straight away. A lighter session earns as much as any other, and missing a day
-  never costs anything. Settings can hide it all.
-- Check in before a workout: "Start workout" asks how you feel today (five faces, or Skip). On a
-  low day (1 or 2) it offers to make just today a lighter session: fewer sets at about 90% of
-  the weight, shown as "Lighter session" in the workout. A lighter session never counts against
-  your progress, and it doesn't start a deload week.
-- Rate a finished workout: the summary asks "How did it go?" and, if you like, how hard it was
-  (effort 1–10).
-- Progress takes how you felt into account:
-  - a workout you kept as planned on a low day (a check-in or rating of 1–2) never counts as a
-    miss, so a bad day doesn't hold back or lower your next weights; it still counts if you hit
-    your reps;
-  - low days and lighter sessions are left out of plateau checks and lift trends, and of the
-    exercise charts, where the log tags them "Low day" or "Lighter session";
-  - feeling low before or after 3 workouts in 10 days suggests a lighter week;
-  - a single lighter day no longer resets the "lighter week every 6 weeks" suggestion.
-- The Progress tab has a "How training felt" card: your average check-in and rating over the
-  last 4 weeks, and how many were low days.
-- 5/3/1: pick "5/3/1" when building a plan (with a barbell) for Wendler's four days: press,
-  deadlift, bench and squat, each followed by assistance work. Each main lift runs on a training
-  max (90% of your estimated 1RM):
-  - weeks 1–3 are 5s, 3s and 5/3/1 at set percentages, the last set as many reps as you can;
-    week 4 is a deload;
-  - the workout card shows the week and training max, and what the last set asks for;
-  - after week 4 the training max goes up (+2.5 kg upper body, +5 kg lower); falling short on
-    the last set lowers it to 90% and repeats the week;
-  - a lighter session on a low day does the deload loads without using up the week.
 
 ### Website
 - Sign-in works the same way as in the app: your email, then the emailed code or link. A new
   email gets an account, so there's no separate sign-up page any more (old links to it still
   work). "Use a password instead" is there for people who set one. After signing in you land
   on the page you were trying to open, not always on Today.
+- Levels: this week's quests on Today and on the Levels page, lift mastery on the Levels page,
+  and your year in review (Today links to it from December 1 to January 15).
+- Profile has a "Show levels and badges" switch, the same one as in the app; turned off, the
+  website hides levels too.
 - Today appears sooner after the site has been idle: the page no longer waits for your whole
   plan before showing, and the sign-in check runs next to the database.
 - Plans: a 5/3/1 plan is called 5/3/1 in the plan list, not Custom.
@@ -111,6 +76,90 @@ into the new version's entry and writes the store notes from it. Versions are th
 - Fixed a crash on iOS whenever the app logged a warning, such as a failed sync (#27).
 - Builds without cloud backup no longer show account buttons that couldn't work (#21).
 - The app has its icon on iOS too (it showed a blank placeholder).
+
+## 1.5.0 (13) — 2026-11-15
+
+### Added
+- Save workouts to Health Connect (Android): turn it on in Profile and each workout you finish
+  is added to Health Connect with its time and estimated calories, so Fitbit and other health
+  apps count it. Deleting a workout removes it there too. If Spotter hasn't been allowed, Profile says
+  where to allow it.
+- Recovery on Today (Android): turn on "Use sleep and recovery" in Profile and Spotter reads
+  last night's sleep, heart rate variability and resting heart rate from Health Connect. Today
+  shows how recovered you look and why, and the check-in before a workout suggests keeping
+  it as planned, going lighter or resting. You can always answer for yourself instead. What
+  it reads is never stored or sent anywhere.
+
+## 1.4.0 (12) — 2026-11-08
+
+### Added
+- Suggestions on Progress now wait until a plan has had time to work (6 weeks and 12
+  sessions), then focus on lifts that have stalled: exercises that help that lift (incline
+  press and triceps work for a stalled bench, all on the lift's own day), a variation, a new
+  rep range or another set, ordered for your goal, with what you've already tried last. Pick
+  any, or "Not now" for four weeks. Progress also shows how each main lift moved over the last
+  four weeks. No more "train chest twice a week" on a lower-body day. A lighter week after
+  low check-ins still comes early.
+- Weekly quests: three small goals every Monday ("Train 3 times", "Set a PR", "Try an exercise
+  you've never done"), 50 XP each, on Today and on Levels and badges. They start with this
+  update's week, so earlier weeks don't change your level.
+- Lift mastery: bronze, silver and gold for squat, bench press, deadlift and overhead press,
+  from your best estimated 1RM against your body weight (on Levels and badges; gives no XP).
+- Your year in review: from December 1 to January 15, Today has a card with your workouts,
+  time, volume, PRs, strongest month, favourite exercise and the badges you unlocked.
+- Share a level-up, a new badge or your year in review as an image, from the workout summary
+  and the year in review.
+- The "Levels and badges" switch in Settings now syncs: turning it off hides levels on your
+  other phones and the website too.
+
+### Also in this release (from 1.3.0, which was never uploaded)
+- Everything under 1.3.0 below.
+
+## 1.3.0 (11) — 2026-11-02
+
+### Added
+- Programs: the plan screen says what kind of plan you're on, and "Change program" shows a card
+  for each way to train (Full body, Upper / Lower, Push / Pull / Legs and 5/3/1) with who it's
+  for, what a week looks like and how it progresses. The ones that suit your answers are marked.
+  Pick one to see the plan it would give you, then switch without redoing the questionnaire;
+  starting weights come from your recent bench, squat and deadlift, and your history is kept.
+  The last step of the questionnaire uses the same cards, and 5/3/1 now says it needs a barbell
+  instead of hiding.
+- Levels and badges: every workout earns XP (finishing it, its working sets, any PRs, a
+  check-in, and reaching your days a week), and XP levels you up from Fresh Chalk to Mythical
+  Beast. 23 badges to unlock, from First Rep and Piano Mover to Comeback Kid and Night Owl.
+  The summary after a workout shows the XP it earned, the level bar filling up and any new
+  badges; Today and Progress show your level, and Progress opens every badge. Your workouts so
+  far count straight away. A lighter session earns as much as any other, and missing a day
+  never costs anything. Settings can hide it all.
+- Check in before a workout: "Start workout" asks how you feel today (five faces, or Skip). On a
+  low day (1 or 2) it offers to make just today a lighter session: fewer sets at about 90% of
+  the weight, shown as "Lighter session" in the workout. A lighter session never counts against
+  your progress, and it doesn't start a deload week.
+- Rate a finished workout: the summary asks "How did it go?" and, if you like, how hard it was
+  (effort 1–10).
+- Progress takes how you felt into account:
+  - a workout you kept as planned on a low day (a check-in or rating of 1–2) never counts as a
+    miss, so a bad day doesn't hold back or lower your next weights; it still counts if you hit
+    your reps;
+  - low days and lighter sessions are left out of plateau checks and lift trends, and of the
+    exercise charts, where the log tags them "Low day" or "Lighter session";
+  - feeling low before or after 3 workouts in 10 days suggests a lighter week;
+  - a single lighter day no longer resets the "lighter week every 6 weeks" suggestion.
+- The Progress tab has a "How training felt" card: your average check-in and rating over the
+  last 4 weeks, and how many were low days.
+- 5/3/1: pick "5/3/1" when building a plan (with a barbell) for Wendler's four days: press,
+  deadlift, bench and squat, each followed by assistance work. Each main lift runs on a training
+  max (90% of your estimated 1RM):
+  - weeks 1–3 are 5s, 3s and 5/3/1 at set percentages, the last set as many reps as you can;
+    week 4 is a deload;
+  - the workout card shows the week and training max, and what the last set asks for;
+  - after week 4 the training max goes up (+2.5 kg upper body, +5 kg lower); falling short on
+    the last set lowers it to 90% and repeats the week;
+  - a lighter session on a low day does the deload loads without using up the week.
+
+### Also in this release (from 1.2.1, which was never uploaded)
+- Every fix listed under 1.2.1 below.
 
 ## 1.2.1 (10) — 2026-11-01
 

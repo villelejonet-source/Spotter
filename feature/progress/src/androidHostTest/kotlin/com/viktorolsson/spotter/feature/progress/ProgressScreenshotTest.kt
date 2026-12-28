@@ -1,5 +1,6 @@
 package com.viktorolsson.spotter.feature.progress
 
+import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -11,21 +12,41 @@ import com.github.takahirom.roborazzi.ThresholdValidator
 import com.github.takahirom.roborazzi.captureRoboImage
 import com.github.takahirom.roborazzi.fontScale
 import com.viktorolsson.spotter.core.data.repository.LoggedExerciseSummary
-import androidx.compose.material3.Surface
+import com.viktorolsson.spotter.core.data.repository.ProgressCheck
+import com.viktorolsson.spotter.core.engine.FixKind
+import com.viktorolsson.spotter.core.engine.LiftOption
+import com.viktorolsson.spotter.core.engine.LiftTrend
+import com.viktorolsson.spotter.core.engine.LoggedSet
+import com.viktorolsson.spotter.core.engine.PlanAge
+import com.viktorolsson.spotter.core.engine.PlanSlot
+import com.viktorolsson.spotter.core.engine.Plateau
+import com.viktorolsson.spotter.core.engine.StalledLift
+import com.viktorolsson.spotter.core.engine.SupportReason
+import com.viktorolsson.spotter.core.model.Muscle
+import com.viktorolsson.spotter.core.model.ProgressionRule
+import com.viktorolsson.spotter.core.model.RecommendationAction
+import com.viktorolsson.spotter.core.engine.Gamification
+import com.viktorolsson.spotter.core.model.Badge
 import com.viktorolsson.spotter.core.model.BodyWeightPoint
 import com.viktorolsson.spotter.core.model.FeelSummary
+import com.viktorolsson.spotter.core.model.MasteryLift
 import com.viktorolsson.spotter.core.model.MovementPattern
 import com.viktorolsson.spotter.core.model.MuscleGroup
 import com.viktorolsson.spotter.core.model.MuscleVolume
+import com.viktorolsson.spotter.core.model.PersonalRecordType
+import com.viktorolsson.spotter.core.model.PlayedSession
+import com.viktorolsson.spotter.core.model.Quest
+import com.viktorolsson.spotter.core.model.QuestKind
+import com.viktorolsson.spotter.core.model.QuestProgress
+import com.viktorolsson.spotter.core.model.Sex
+import com.viktorolsson.spotter.core.model.WeekQuests
+import com.viktorolsson.spotter.core.model.YearInReview
 import com.viktorolsson.spotter.core.ui.PreviewData
 import com.viktorolsson.spotter.core.ui.theme.SpotterTheme
 import kotlinx.datetime.DateTimeUnit
 import kotlinx.datetime.LocalDate
-import kotlinx.datetime.plus
-import com.viktorolsson.spotter.core.engine.Gamification
-import com.viktorolsson.spotter.core.model.PersonalRecordType
-import com.viktorolsson.spotter.core.model.PlayedSession
 import kotlinx.datetime.atTime
+import kotlinx.datetime.plus
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -65,6 +86,22 @@ class ProgressScreenshotTest {
         bodyWeight = weight,
         lifts = lifts,
     )
+
+    private val bench = PreviewData.exercise()
+    private val squat = PreviewData.exercise("back-squat", "Back Squat", MovementPattern.SQUAT, primary = listOf(Muscle.QUADS, Muscle.GLUTES))
+    private val row = PreviewData.exercise("barbell-row", "Barbell Row", MovementPattern.HORIZONTAL_PULL, primary = listOf(Muscle.UPPER_BACK))
+    private val trends = listOf(LiftTrend(bench, 98.0, 98.4), LiftTrend(squat, 120.0, 126.0), LiftTrend(row, 80.0, 84.0))
+    private val stalledBench = StalledLift(
+        Plateau(PlanSlot(1, 1, "Upper A", bench, 3, 6, 10, 1, ProgressionRule.DOUBLE_PROGRESSION), LoggedSet(80.0, 6), sessions = 4, weeks = 4, missedTwice = false, historyDays = 49),
+        listOf(
+            LiftOption(FixKind.SUPPORT, RecommendationAction.AddExercise(1, "Upper A", "incline-barbell-bench-press", "Incline Barbell Bench Press", 3, 6, 10, 2, 120), SupportReason.UPPER_CHEST),
+            LiftOption(FixKind.SUPPORT, RecommendationAction.AddExercise(1, "Upper A", "close-grip-bench-press", "Close-Grip Bench Press", 3, 6, 10, 2, 120), SupportReason.TRICEPS),
+            LiftOption(FixKind.VARIATION, RecommendationAction.SwapVariation(1, bench.id, bench.name, "paused-bench-press", "Paused Bench Press", 5)),
+            LiftOption(FixKind.REP_RANGE, RecommendationAction.ChangeRepRange(1, 3, 6, 10, 4, 4, 6)),
+        ),
+    )
+    private val waiting = full.copy(check = ProgressCheck(PlanAge(sessions = 5, weeks = 2), emptyList(), emptyList()))
+    private val stalled = full.copy(check = ProgressCheck(PlanAge(sessions = 14, weeks = 7), trends, listOf(stalledBench)))
 
     private fun capture(name: String, dark: Boolean, state: ProgressUiState, fontScale: Float = 1f, dynamic: Boolean = false) =
         captureRoboImage(
@@ -107,6 +144,23 @@ class ProgressScreenshotTest {
     fun progress_largeFont() = capture("progress_font_1_6", dark = false, state = full, fontScale = 1.6f)
 
     @Test
+    fun progressWaiting_light() = capture("progress_check_waiting_light", dark = false, state = waiting)
+
+    @Test
+    fun progressStalled_light() = capture("progress_check_stalled_light", dark = false, state = stalled)
+
+    @Test
+    fun progressStalled_dark() = capture("progress_check_stalled_dark", dark = true, state = stalled)
+
+    @Test
+    fun progressStalled_largeFont() = capture("progress_check_stalled_font_1_6", dark = false, state = stalled, fontScale = 1.6f)
+
+    @Test
+    fun progressAllMoving_light() = capture(
+        "progress_check_moving_light", dark = false, state = full.copy(check = ProgressCheck(PlanAge(14, 7), trends, emptyList())),
+    )
+
+    @Test
     fun progress_empty() = capture("progress_empty_light", dark = false, state = ProgressUiState(loading = false))
 
     @Test
@@ -129,6 +183,15 @@ class ProgressScreenshotTest {
         }
     }
 
+    private val questWeek = WeekQuests(
+        LocalDate(2026, 11, 9),
+        listOf(
+            QuestProgress(Quest(QuestKind.WORKOUTS, 3), 1, null),
+            QuestProgress(Quest(QuestKind.RECORDS, 1), 1, 4),
+            QuestProgress(Quest(QuestKind.SETS, 40), 16, null),
+        ),
+    )
+
     /** Six weeks of three workouts a week, a few PRs along the way. */
     private val progress = Gamification.progress(
         (0 until 18).map { i ->
@@ -138,6 +201,14 @@ class ProgressScreenshotTest {
             )
         },
         daysPerWeek = 3,
+        today = LocalDate(2026, 11, 11),
+    ).let { it.copy(thisWeek = questWeek) }
+
+    /** An 80 kg man: a silver squat, a bronze bench, an untried overhead press. */
+    private val mastery = Gamification.mastery(
+        mapOf(MasteryLift.SQUAT to 125.0, MasteryLift.BENCH_PRESS to 72.5, MasteryLift.DEADLIFT to 150.0),
+        Sex.MALE,
+        80.0,
     )
 
     private fun captureAchievements(name: String, dark: Boolean, fontScale: Float = 1f) = captureRoboImage(
@@ -145,7 +216,7 @@ class ProgressScreenshotTest {
         roborazziComposeOptions = RoborazziComposeOptions { fontScale(fontScale) },
     ) {
         SpotterTheme(darkTheme = dark, dynamicColor = false) {
-            AchievementsScreen(AchievementsUiState(loading = false, progress = progress), onBack = {})
+            AchievementsScreen(AchievementsUiState(loading = false, progress = progress, mastery = mastery), onBack = {})
         }
     }
 
@@ -163,4 +234,40 @@ class ProgressScreenshotTest {
         "progress_levels_light", dark = false,
         full.copy(levels = LevelSummary(progress.level, progress.badges.count { it.unlocked }, progress.badges.size)),
     )
+
+    @Test
+    fun achievementsNoWeight_light() = captureRoboImage("src/test/screenshots/achievements_no_weight_light.png") {
+        SpotterTheme(darkTheme = false, dynamicColor = false) {
+            AchievementsScreen(AchievementsUiState(loading = false, progress = progress), onBack = {})
+        }
+    }
+
+    private val year = YearInReview(2026, 142, 7_950, 812_400.0, 37, 31_200, 1, 23, listOf(Badge.FIRST_REP, Badge.STREAK_12, Badge.ELEPHANT), 10, "barbell-bench-press")
+
+    private fun captureYear(name: String, dark: Boolean, fontScale: Float = 1f, review: YearInReview? = year) = captureRoboImage(
+        "src/test/screenshots/$name.png",
+        roborazziComposeOptions = RoborazziComposeOptions { fontScale(fontScale) },
+    ) {
+        SpotterTheme(darkTheme = dark, dynamicColor = false) {
+            YearInReviewScreen(
+                YearInReviewUiState(
+                    loading = false, year = 2026, review = review,
+                    badges = progress.badges.filter { it.unlocked }.take(3), favouriteName = "Barbell Bench Press",
+                ),
+                onBack = {},
+            )
+        }
+    }
+
+    @Test
+    fun yearInReview_light() = captureYear("year_in_review_light", dark = false)
+
+    @Test
+    fun yearInReview_dark() = captureYear("year_in_review_dark", dark = true)
+
+    @Test
+    fun yearInReview_largeFont() = captureYear("year_in_review_font_1_6", dark = false, fontScale = 1.6f)
+
+    @Test
+    fun yearInReviewEmpty_light() = captureYear("year_in_review_empty_light", dark = false, review = null)
 }

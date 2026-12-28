@@ -3,4 +3,18 @@
     <!-- Cloud backup and sync (opt-in, Supabase). -->
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+
+    <!-- Health Connect (HealthConnectStore): saving finished workouts and their estimated
+         calories, and reading sleep, heart rate variability and resting heart rate for the
+         suggestion before a workout. Each only once the person turns it on in Profile. -->
+    <uses-permission android:name="android.permission.health.READ_SLEEP" />
+    <uses-permission android:name="android.permission.health.READ_HEART_RATE_VARIABILITY" />
+    <uses-permission android:name="android.permission.health.READ_RESTING_HEART_RATE" />
+    <uses-permission android:name="android.permission.health.WRITE_EXERCISE" />
+    <uses-permission android:name="android.permission.health.WRITE_ACTIVE_CALORIES_BURNED" />
+
+    <!-- Before Android 14 Health Connect is an app, which must be visible to be found. -->
+    <queries>
+        <package android:name="com.google.android.apps.healthdata" />
+    </queries>
 </manifest>

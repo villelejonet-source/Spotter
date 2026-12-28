@@ -1,5 +1,6 @@
 package com.viktorolsson.spotter.feature.history
 
+import androidx.compose.runtime.Composable
 import androidx.navigation.NavGraphBuilder
 import androidx.navigation.compose.composable
 import kotlinx.serialization.Serializable
@@ -13,8 +14,13 @@ data class WorkoutDetailRoute(val sessionId: Long)
 @Serializable
 data class ExerciseHistoryRoute(val exerciseId: String)
 
-fun NavGraphBuilder.historyScreen(onOpenWorkout: (Long) -> Unit) {
-    composable<HistoryRoute> { HistoryRoute(onOpenWorkout = onOpenWorkout) }
+fun NavGraphBuilder.historyScreen(
+    frame: @Composable (screen: @Composable () -> Unit) -> Unit,
+    onOpenWorkout: (Long) -> Unit,
+) {
+    composable<HistoryRoute> {
+        frame { HistoryRoute(onOpenWorkout = onOpenWorkout) }
+    }
 }
 
 fun NavGraphBuilder.workoutDetailScreen(

@@ -1,8 +1,11 @@
 package com.viktorolsson.spotter.shell
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -22,7 +25,7 @@ import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
 import org.jetbrains.compose.resources.getString
 import org.jetbrains.compose.resources.stringResource
 import org.koin.compose.koinInject
@@ -99,8 +102,15 @@ fun SpotterApp(
 ) {
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentDestination = backStackEntry?.destination
-    val onTab = TopLevelDestination.entries.any { currentDestination.isOnTab(it) }
+    val currentTab = TopLevelDestination.entries.firstOrNull { currentDestination.isOnTab(it) }
     val activeSession by activeWorkoutViewModel.activeSession.collectAsStateWithLifecycle()
+    // The bar stays as it was while it slides away: same highlight, no workout bar popping in.
+    var barTab by remember { mutableStateOf(TopLevelDestination.TODAY) }
+    var barSession by remember { mutableStateOf(activeSession) }
+    if (currentTab != null) {
+        barTab = currentTab
+        barSession = activeSession
+    }
 
     WhileWorkoutActive(activeSession != null)
 
@@ -147,20 +157,25 @@ fun SpotterApp(
 
     Scaffold(
         bottomBar = {
-            if (onTab) {
+            // Before the first destination is known the app is opening on a tab: no slide then.
+            AnimatedVisibility(
+                visible = currentDestination == null || currentTab != null,
+                enter = slideInVertically(tween(SLIDE_UP_MILLIS)) { it },
+                exit = slideOutVertically(tween(SLIDE_UP_MILLIS)) { it },
+            ) {
                 Column {
-                    activeSession?.let { session ->
+                    barSession?.let { session ->
                         val elapsed by produceState(Duration.ZERO, session.startedAt) {
                             while (true) {
                                 value = (Clock.System.now() - session.startedAt)
                                 delay(1000L - Clock.System.now().toEpochMilliseconds() % 1000L)
                             }
                         }
-                        WorkoutMiniBar(elapsed, onClick = { navController.navigate(SessionRoute(session.id)) })
+                        WorkoutMiniBar(elapsed, onClick = { navController.navigate(SessionRoute(session.id)) { launchSingleTop = true } })
                     }
                     SpotterNavigationBar {
                         TopLevelDestination.entries.forEach { destination ->
-                            val selected = currentDestination.isOnTab(destination)
+                            val selected = destination == barTab
                             NavigationBarItem(
                                 selected = selected,
                                 onClick = { navController.navigateToTab(destination) },
@@ -182,11 +197,12 @@ fun SpotterApp(
         // Each screen owns its top app bar and status-bar insets.
         contentWindowInsets = WindowInsets(0),
     ) { padding ->
-        SpotterNavHost(
-            navController = navController,
-            modifier = Modifier.padding(padding).consumeWindowInsets(padding),
-        ) {
+        // Only the tabs make room for the bar; it's zero while the bar is away.
+        val tabFrame = remember { TabFrame() }
+        padding.calculateBottomPadding().let { if (it > 0.dp) tabFrame.barHeight = it }
+        SpotterNavHost(navController) {
             todayScreen(
+                frame = { tabFrame.Content(TopLevelDestination.TODAY, it) },
                 onOpenSession = { navController.navigate(SessionRoute(it)) { launchSingleTop = true } },
                 onOpenPlan = { navController.navigate(PlanRoute) },
                 onBuildPlan = { navController.navigate(OnboardingRoute()) },
@@ -194,8 +210,12 @@ fun SpotterApp(
                 onOpenYearInReview = { navController.navigate(YearInReviewRoute(it)) },
                 onOpenProfile = { navController.navigateToTab(TopLevelDestination.PROFILE) },
             )
-            historyScreen(onOpenWorkout = { navController.navigate(WorkoutDetailRoute(it)) })
+            historyScreen(
+                frame = { tabFrame.Content(TopLevelDestination.HISTORY, it) },
+                onOpenWorkout = { navController.navigate(WorkoutDetailRoute(it)) },
+            )
             progressScreen(
+                frame = { tabFrame.Content(TopLevelDestination.PROGRESS, it) },
                 onOpenExercise = { navController.navigate(ExerciseHistoryRoute(it)) },
                 onOpenLevels = { navController.navigate(AchievementsRoute) },
             )
@@ -211,6 +231,7 @@ fun SpotterApp(
             )
             exerciseHistoryScreen(onBack = { navController.popBackStack<ExerciseHistoryRoute>(inclusive = true) })
             profileScreen(
+                frame = { tabFrame.Content(TopLevelDestination.PROFILE, it) },
                 onOpenPlan = { navController.navigate(PlanRoute) },
                 onRebuildPlan = { navController.navigate(OnboardingRoute(rebuild = true)) },
                 onOpenAccount = { navController.navigate(it) },

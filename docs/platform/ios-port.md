@@ -89,9 +89,9 @@ The port lands as a series of pull requests; Android keeps working and shipping 
   from `SpotterIos.mainViewController()`. The workout-service hook is `WhileWorkoutActive`: on
   iOS it clears a rest that has run out, as Android's service does.
 - **Found on iOS, left for later:** number pads have no Return key, so a field's "next" action
-  can't move focus there (the user taps the next field); tab switches slide rather than fade
-  (Navigation Compose's iOS default); no alert when a rest ends (phase 5). Taps the simulator
-  injects with zero duration are sometimes dropped by Compose; real presses aren't.
+  can't move focus there (the user taps the next field); no alert when a rest ends (phase 5).
+  Taps the simulator injects with zero duration are sometimes dropped by Compose; real presses
+  aren't.
 
 ### Phase 5: iOS-only pieces
 

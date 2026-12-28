@@ -8,6 +8,12 @@ into the new version's entry and writes the store notes from it. Versions are th
 
 ## Unreleased
 
+### Changed
+- Moving around the app is smoother: pages glide in from the side and back out again, a workout
+  slides up over the page you were on and down when you close it, tabs fade in, and the bottom
+  bar slides away instead of vanishing. If your phone is set to reduce or remove animations,
+  pages switch instantly.
+
 ### Website
 - Levels: this week's quests on Today and on the Levels page, lift mastery on the Levels page,
   and your year in review (Today links to it from December 1 to January 15).

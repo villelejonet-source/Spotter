@@ -23,6 +23,7 @@ import com.viktorolsson.spotter.core.model.RecommendationEvidence
 import com.viktorolsson.spotter.core.model.RecommendationPayload
 import com.viktorolsson.spotter.core.model.RecommendationStatus
 import com.viktorolsson.spotter.core.model.RecommendationType
+import com.viktorolsson.spotter.core.model.SessionSteer
 import com.viktorolsson.spotter.core.model.SplitType
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
@@ -232,12 +233,13 @@ class RecommendationRepositoryTest {
     @Test
     fun lighterCheckInLightensOnlyThatSessionAndIsIgnoredByProgression() = runTest {
         stalledBenchWorkout(reps = 8)
-        val lighterSession = workouts.getSession(workouts.startPlannedWorkout(plans.observeNextDay().first()!!.id, readiness = 2, lighter = true))!!
+        val lighterSession = workouts.getSession(workouts.startPlannedWorkout(plans.observeNextDay().first()!!.id, readiness = 2, steer = SessionSteer.WEIGHT_AND_SETS))!!
         assertTrue(lighterSession.isLighter)
         assertEquals(2, lighterSession.readiness)
         val bench = lighterSession.exercises.first { it.exercise.id == "barbell-bench-press" }
         assertEquals(ProgressionReason.DELOAD, bench.progressionReason)
-        assertTrue(bench.sets.all { it.weightKg == 70.0 && it.reps == 6 })
+        assertEquals(2, bench.sets.size)
+        assertTrue(bench.sets.all { it.weightKg == 70.0 && it.reps == 9 }) // reps as planned
         bench.sets.forEach { workouts.toggleSetCompleted(it.id) }
         workouts.finishWorkout(lighterSession.id)
 
@@ -250,10 +252,10 @@ class RecommendationRepositoryTest {
     }
 
     /** A planned workout with bench at 80 × [reps] on every set, started with the check-in [readiness]. */
-    private suspend fun benchWorkout(reps: Int, readiness: Int? = null, lighter: Boolean? = null): Long {
-        val sessionId = workouts.startPlannedWorkout(plans.observeNextDay().first()!!.id, readiness, lighter)
+    private suspend fun benchWorkout(reps: Int, readiness: Int? = null, steer: SessionSteer? = null): Long {
+        val sessionId = workouts.startPlannedWorkout(plans.observeNextDay().first()!!.id, readiness, steer)
         workouts.getSession(sessionId)!!.exercises.filter { it.exercise.id == "barbell-bench-press" }.flatMap { it.sets }.forEach {
-            if (lighter != true) workouts.updateSetValues(it.id, 80.0, reps, null)
+            if (steer != SessionSteer.WEIGHT_AND_SETS) workouts.updateSetValues(it.id, 80.0, reps, null)
             workouts.toggleSetCompleted(it.id)
         }
         clock.advanceSeconds(3600)
@@ -268,7 +270,7 @@ class RecommendationRepositoryTest {
     @Test
     fun aMissOnARoughDayDoesNotLowerTheNextTargets() = runTest {
         benchWorkout(reps = 8)
-        benchWorkout(reps = 4, readiness = 2, lighter = false) // kept as planned on a low day, and missed
+        benchWorkout(reps = 4, readiness = 2, steer = SessionSteer.AS_PLANNED) // kept as planned on a low day, and missed
         val next = nextBench()
         // Built on the normal 80 × 8, as if the rough day hadn't happened.
         assertEquals(ProgressionReason.ADD_REPS, next.progressionReason)
@@ -285,20 +287,20 @@ class RecommendationRepositoryTest {
 
     @Test
     fun aSingleLighterDayIsNotADeloadWeek() = runTest {
-        benchWorkout(reps = 8, readiness = 1, lighter = true)
+        benchWorkout(reps = 8, readiness = 1, steer = SessionSteer.WEIGHT_AND_SETS)
         assertNull(db.workoutDao().getLastDeloadSession())
         // Two lighter sessions within a week are a deload week.
-        val second = benchWorkout(reps = 8, readiness = 1, lighter = true)
+        val second = benchWorkout(reps = 8, readiness = 1, steer = SessionSteer.WEIGHT_AND_SETS)
         assertEquals(workouts.getSession(second)!!.startedAt, db.workoutDao().getLastDeloadSession())
     }
 
     @Test
     fun feelingLowThreeTimesSuggestsALighterWeek() = runTest {
-        repeat(2) { benchWorkout(reps = 8, readiness = 2, lighter = false) }
+        repeat(2) { benchWorkout(reps = 8, readiness = 2, steer = SessionSteer.AS_PLANNED) }
         recommendations.refresh()
         assertTrue(recommendations.observeActive().first().none { it.type == RecommendationType.DELOAD })
 
-        benchWorkout(reps = 8, readiness = 1, lighter = false)
+        benchWorkout(reps = 8, readiness = 1, steer = SessionSteer.AS_PLANNED)
         recommendations.refresh()
         val deload = recommendations.observeActive().first().single { it.type == RecommendationType.DELOAD }
         assertEquals(3, deload.payload.evidence.lowDays)
@@ -308,7 +310,7 @@ class RecommendationRepositoryTest {
     fun keepingAsPlannedDuringADeloadWeekStartsANormalSession() = runTest {
         stalledBenchWorkout(reps = 8)
         prefs.setDeloadUntil(clock.todayIn(TimeZone.currentSystemDefault()).plus(6, DateTimeUnit.DAY))
-        val session = workouts.getSession(workouts.startPlannedWorkout(plans.observeNextDay().first()!!.id, readiness = 4, lighter = false))!!
+        val session = workouts.getSession(workouts.startPlannedWorkout(plans.observeNextDay().first()!!.id, readiness = 4, steer = SessionSteer.AS_PLANNED))!!
         assertFalse(session.isLighter)
         assertEquals(ProgressionReason.ADD_REPS, session.exercises.first { it.exercise.id == "barbell-bench-press" }.progressionReason)
     }

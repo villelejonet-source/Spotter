@@ -50,7 +50,7 @@ class SessionScreenshotTest {
     private val cardActions = ExerciseCardActions(
         { _, _ -> }, {}, { _, _ -> }, { _, _ -> }, {}, {}, { _, _ -> }, { _, _ -> }, {}, { _, _ -> }, { _, _ -> }, {}, {}, { _, _ -> }, {},
     )
-    private val actions = SessionActions({}, {}, {}, {}, {}, {}, {}, {}, { _, _, _ -> }, {}, {}, { _, _ -> }, {}, {})
+    private val actions = SessionActions({}, {}, {}, {}, {}, {}, {}, {}, { _, _, _ -> }, {}, {}, { _, _ -> }, {}, {}, {}, {})
     private val active = PreviewData.session(finished = false, exercises = listOf(bench, PreviewData.rows(supersetGroup = 1), PreviewData.plank()))
     private val now = PreviewData.startedAt + (32 * 60 + 10).seconds
 

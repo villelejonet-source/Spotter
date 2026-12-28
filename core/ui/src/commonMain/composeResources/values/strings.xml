@@ -19,6 +19,22 @@
     <string name="feel_4">Good</string>
     <string name="feel_5">Great</string>
 
+    <!-- Making today's planned workout easier (check-in, and the workout's menu) -->
+    <string name="steer_open">Make it easier</string>
+    <string name="steer_title">What should be easier today?</string>
+    <string name="steer_weight_and_sets">Weight and sets</string>
+    <string name="steer_weight_and_sets_body">About 10% lighter, and fewer sets</string>
+    <string name="steer_weight">Only weight</string>
+    <string name="steer_weight_body">About 10% lighter</string>
+    <string name="steer_sets">Only sets</string>
+    <string name="steer_sets_body">Fewer sets, at least two</string>
+    <string name="steer_reps">Only reps</string>
+    <string name="steer_reps_body">About 20% fewer reps</string>
+    <string name="steer_as_planned">Keep as planned</string>
+    <string name="steer_planned">Planned: %1$s</string>
+    <string name="steer_today">Today: %1$s</string>
+    <string name="steer_progress_note">An easier session won't count against your progress.</string>
+
     <!-- Screen states -->
     <string name="state_loading">Loading</string>
     <string name="state_error_title">Something went wrong</string>

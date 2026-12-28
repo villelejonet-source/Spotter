@@ -48,6 +48,9 @@ interface WorkoutDao {
     @Query("UPDATE workout_session SET notes = :notes WHERE id = :sessionId")
     suspend fun updateSessionNotes(sessionId: Long, notes: String?)
 
+    @Query("UPDATE workout_session SET isDeload = :isDeload WHERE id = :sessionId")
+    suspend fun updateSessionDeload(sessionId: Long, isDeload: Boolean)
+
     @Query("UPDATE workout_session SET feel = :feel WHERE id = :sessionId")
     suspend fun updateSessionFeel(sessionId: Long, feel: Int?)
 

@@ -20,12 +20,14 @@ import com.viktorolsson.spotter.core.engine.LoggedSet
 import com.viktorolsson.spotter.core.engine.MobilityDrill
 import com.viktorolsson.spotter.core.engine.MobilityWarmUp
 import com.viktorolsson.spotter.core.engine.PersonalRecords
+import com.viktorolsson.spotter.core.engine.SteerPreview
 import com.viktorolsson.spotter.core.model.Equipment
 import com.viktorolsson.spotter.core.model.Exercise
 import com.viktorolsson.spotter.core.model.PersonalRecordType
 import com.viktorolsson.spotter.core.model.PreviousSet
 import com.viktorolsson.spotter.core.model.RestTimer
 import com.viktorolsson.spotter.core.model.SessionExercise
+import com.viktorolsson.spotter.core.model.SessionSteer
 import com.viktorolsson.spotter.core.model.SetType
 import com.viktorolsson.spotter.core.model.UserPreferences
 import com.viktorolsson.spotter.core.model.WorkoutSession
@@ -108,6 +110,8 @@ data class SessionUiState(
     val restTimer: RestTimer? = null,
     /** Mobility drills for the warm-up panel, chosen from what the session trains. */
     val warmUp: List<MobilityDrill> = emptyList(),
+    /** "Make it easier" needs a plan to ease, and a deload week already is easier. */
+    val canSteer: Boolean = false,
 )
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -186,7 +190,10 @@ class SessionViewModel(
         val warmUp = MobilityWarmUp.forSession(
             shown?.exercises.orEmpty().map { ex -> ex.exercise to ex.sets.count { it.setType != SetType.WARMUP } },
         )
-        SessionUiState(loading = false, session = shown, previous = previous, preferences = prefs, restTimer = rest, warmUp = warmUp)
+        SessionUiState(
+            loading = false, session = shown, previous = previous, preferences = prefs, restTimer = rest, warmUp = warmUp,
+            canSteer = shown?.planDayName != null && !prefs.isDeload(Clock.System.todayIn(TimeZone.currentSystemDefault())),
+        )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), SessionUiState())
 
     private val prefs get() = uiState.value.preferences
@@ -321,6 +328,20 @@ class SessionViewModel(
     fun adjustRest(seconds: Int) = launch { restTimerRepository.adjust(seconds) }
     fun skipRest() = launch { restTimerRepository.stop() }
     fun startCountdown(seconds: Int) = launch { restTimerRepository.start(seconds) }
+
+    private val _steerPreview = MutableStateFlow<SteerPreview?>(null)
+
+    /** What each "make it easier" choice does to one lift of the workout; null until loaded. */
+    val steerPreview: StateFlow<SteerPreview?> = _steerPreview.asStateFlow()
+
+    fun loadSteerPreview() = launch { _steerPreview.value = workoutRepository.steerPreviewForSession(sessionId) }
+
+    /** The choice is the later action: what's still queued is written first, then replaced where it applies. */
+    fun steer(steer: SessionSteer) = launch {
+        commitEdit()
+        commitPendingDeletes()
+        workoutRepository.steerSession(sessionId, steer)
+    }
 
     fun finish(onFinished: (Long) -> Unit) = launch {
         commitEdit()

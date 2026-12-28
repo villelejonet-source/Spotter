@@ -15,7 +15,16 @@ import com.viktorolsson.spotter.core.model.HealthAvailability
 import com.viktorolsson.spotter.core.model.HealthWorkout
 import com.viktorolsson.spotter.core.model.ReadinessLevel
 import com.viktorolsson.spotter.core.model.RecoveryNight
+import com.viktorolsson.spotter.core.model.Goal
+import com.viktorolsson.spotter.core.model.Plan
+import com.viktorolsson.spotter.core.model.PlanDay
+import com.viktorolsson.spotter.core.model.PlanExercise
+import com.viktorolsson.spotter.core.model.ProgressionRule
+import com.viktorolsson.spotter.core.model.SessionSteer
+import com.viktorolsson.spotter.core.model.SplitType
+import com.viktorolsson.spotter.core.model.ScheduledWorkout
 import com.viktorolsson.spotter.core.model.SessionAdvice
+import com.viktorolsson.spotter.core.engine.SetTarget
 import com.viktorolsson.spotter.core.data.sync.SupabaseConfig
 import com.viktorolsson.spotter.core.data.sync.SyncScheduler
 import kotlinx.coroutines.CoroutineScope
@@ -197,5 +206,43 @@ class TodayViewModelTest {
         val state = awaitState(vm) { it.dashboard?.today == monday }
         assertEquals(monday, state.today)
         assertEquals(weekStart(monday), state.dashboard!!.weeks.last().start)
+    }
+
+    /** A plan whose only day is bench, 3 × 8 at 80 kg. */
+    private suspend fun savePlan() {
+        graph.seeder.seedIfNeeded()
+        val bench = PlanExercise(
+            0, graph.exercises.getById("barbell-bench-press")!!, 0, 3, 8, 12, 1, 120, ProgressionRule.DOUBLE_PROGRESSION, null, 80.0,
+        )
+        graph.plans.saveAsActive(Plan(0, "Test", SplitType.FULL_BODY, Goal.HYPERTROPHY, clock.now(), listOf(PlanDay(0, 0, "Bench day", listOf(bench)))))
+    }
+
+    /** The check-in shows what each choice does, and the one picked is how the workout starts. */
+    @Test
+    fun theChosenEasingIsPreviewedAndStarted() = runTest(main) {
+        savePlan()
+        val vm = viewModel()
+        backgroundScope.launch { vm.uiState.collect {} }
+        awaitState(vm) { it.dayToStart != null }
+
+        vm.loadSteerPreview()
+        await("the preview") { vm.steerPreview.value != null }
+        val shown = vm.steerPreview.value!!.sets.getValue(SessionSteer.SETS)
+        assertEquals(List(2) { SetTarget(80.0, 8) }, shown)
+
+        var started: Long? = null
+        vm.startNext(readiness = 4, steer = SessionSteer.SETS) { started = it }
+        await("the start") { started != null }
+        val session = graph.workouts.getSession(started!!)!!
+        assertEquals(4, session.readiness)
+        assertEquals(shown, session.exercises.single().sets.map { SetTarget(it.weightKg, it.reps!!) })
+    }
+
+    @Test
+    fun aScheduledFreeWorkoutHasNoPlanDayToStart() {
+        val day = PlanDay(1, 0, "Bench day", emptyList())
+        val free = ScheduledWorkout(id = 1, date = today, planDayId = null, planDayName = null, notes = null, sessionId = null, done = false)
+        assertEquals(day, TodayUiState(nextDay = day).dayToStart)
+        assertNull(TodayUiState(nextDay = day, scheduledToday = free).dayToStart)
     }
 }

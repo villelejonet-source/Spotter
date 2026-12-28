@@ -172,7 +172,7 @@ export function cycleWeekLabel(week: number): string {
   return week >= 4 ? "Week 4 (deload)" : `Week ${week}`;
 }
 
-/** A deload session: a whole lighter week, or one day chosen at the check-in (app: session_lighter). */
+/** A deload session: a whole lighter week, or one day made easier by choice (app: session_lighter). */
 export const LIGHTER_SESSION = "Lighter session";
 /** A workout kept as planned on a low day (app: exercise_log_low_day). */
 export const LOW_DAY = "Low day";
@@ -250,7 +250,7 @@ export function progressionReasonLabel(reason: string, timed = false): string {
     case "BODYWEIGHT_TOP_OF_RANGE":
       return "Top of the range: add weight or try a harder variation.";
     case "DELOAD":
-      return "Lighter week: fewer sets, about 10% less weight. Recover and come back stronger.";
+      return "Lighter session: easier than planned, and it doesn't count against your progress.";
     default:
       return enumLabel(reason);
   }

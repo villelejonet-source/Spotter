@@ -15,6 +15,13 @@ import com.viktorolsson.spotter.core.data.sync.AppBuild
 import com.viktorolsson.spotter.core.data.sync.SupabaseConfig
 import com.viktorolsson.spotter.core.data.sync.SyncScheduler
 import com.viktorolsson.spotter.core.model.EffortScale
+import com.viktorolsson.spotter.core.model.Goal
+import com.viktorolsson.spotter.core.model.Plan
+import com.viktorolsson.spotter.core.model.PlanDay
+import com.viktorolsson.spotter.core.model.PlanExercise
+import com.viktorolsson.spotter.core.model.ProgressionRule
+import com.viktorolsson.spotter.core.model.SessionSteer
+import com.viktorolsson.spotter.core.model.SplitType
 import com.viktorolsson.spotter.core.model.PreviousSet
 import com.viktorolsson.spotter.core.model.WorkoutSet
 import kotlinx.coroutines.CoroutineScope
@@ -32,8 +39,11 @@ import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
+import kotlinx.datetime.TimeZone
+import kotlinx.datetime.todayIn
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -187,6 +197,44 @@ class SessionViewModelTest {
         vm.updateSetField(set.id, SetField.EFFORT, "9")
         vm.flushEdit().join()
         assertEquals(1, sets(id).first().rir)
+    }
+
+    /** A plan whose only day is bench, 3 × 8 at 80 kg. */
+    private suspend fun savePlan() {
+        graph.seeder.seedIfNeeded()
+        val bench = PlanExercise(
+            0, graph.exercises.getById("barbell-bench-press")!!, 0, 3, 8, 12, 1, 120, ProgressionRule.DOUBLE_PROGRESSION, null, 80.0,
+        )
+        graph.plans.saveAsActive(Plan(0, "Test", SplitType.FULL_BODY, Goal.HYPERTROPHY, Clock.System.now(), listOf(PlanDay(0, 0, "Bench day", listOf(bench)))))
+    }
+
+    /** What's typed or swiped away just before is settled first, so nothing lands on top of the new sets later. */
+    @Test
+    fun steeringReplacesAValueStillBeingTypedAndASetBeingDeleted() = runTest(main) {
+        savePlan()
+        val id = graph.workouts.startPlannedWorkout(graph.plans.observeNextDay().first()!!.id)
+        val vm = viewModel(id)
+        assertTrue(vm.uiState.first { it.session != null }.canSteer)
+
+        vm.updateSetField(sets(id)[0].id, SetField.WEIGHT, "95")
+        vm.deleteSet(sets(id)[2].id)
+        vm.steer(SessionSteer.WEIGHT).join()
+        vm.flushEdit().join()
+
+        assertEquals(List(3) { 70.0 to 8 }, sets(id).map { it.weightKg to it.reps })
+        assertEquals(3, vm.uiState.first { it.session?.isLighter == true }.session!!.exercises.single().sets.size)
+    }
+
+    @Test
+    fun aFreeWorkoutOrADeloadWeekHasNothingToSteer() = runTest(main) {
+        savePlan()
+        val free = graph.workouts.startEmptyWorkout()
+        assertFalse(viewModel(free).uiState.first { it.session != null }.canSteer)
+        graph.workouts.discardWorkout(free)
+
+        graph.preferences.setDeloadUntil(Clock.System.todayIn(TimeZone.currentSystemDefault()))
+        val planned = graph.workouts.startPlannedWorkout(graph.plans.observeNextDay().first()!!.id)
+        assertFalse(viewModel(planned).uiState.first { it.session != null }.canSteer)
     }
 
     /** A save that fails (here SQLite rejects it, as with a full disk) shows "Couldn't save" instead of crashing the app. */

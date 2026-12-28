@@ -15,6 +15,9 @@ fun isRoughDay(lighter: Boolean, readiness: Int?, feel: Int?): Boolean =
 fun countsTowardsChange(lighter: Boolean, readiness: Int?, feel: Int?): Boolean =
     !lighter && !isRoughDay(lighter, readiness, feel)
 
+/** What the person wants easier in today's planned workout; anything but [AS_PLANNED] makes it a lighter session. */
+enum class SessionSteer { WEIGHT_AND_SETS, WEIGHT, SETS, REPS, AS_PLANNED }
+
 /** Days the "How training felt" card looks back over, on the Progress tab and the website. */
 const val FEEL_WINDOW_DAYS = 28
 

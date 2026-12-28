@@ -15,10 +15,16 @@ import com.github.takahirom.roborazzi.RoborazziComposeOptions
 import com.github.takahirom.roborazzi.captureRoboImage
 import com.github.takahirom.roborazzi.captureScreenRoboImage
 import com.github.takahirom.roborazzi.fontScale
+import com.viktorolsson.spotter.core.engine.Deload
+import com.viktorolsson.spotter.core.engine.SetTarget
+import com.viktorolsson.spotter.core.engine.SteerPreview
+import com.viktorolsson.spotter.core.model.SessionSteer
+import com.viktorolsson.spotter.core.model.WeightUnit
 import com.viktorolsson.spotter.core.ui.component.ConfirmDialog
 import com.viktorolsson.spotter.core.ui.component.EmptyState
 import com.viktorolsson.spotter.core.ui.component.ErrorState
 import com.viktorolsson.spotter.core.ui.component.LoadingState
+import com.viktorolsson.spotter.core.ui.component.SteerSession
 import com.viktorolsson.spotter.core.ui.component.WorkoutMiniBar
 import com.viktorolsson.spotter.core.ui.theme.SpotterTheme
 import org.junit.Rule
@@ -130,4 +136,24 @@ class StatesScreenshotTest {
         }
         captureScreenRoboImage("src/test/screenshots/confirm_dialog_dark.png")
     }
+
+    @Composable
+    private fun Steer(initial: SessionSteer?, note: String? = null) {
+        val bench = PreviewData.exercise("barbell-bench-press", "Barbell Bench Press")
+        val planned = listOf(SetTarget(80.0, 10), SetTarget(80.0, 9), SetTarget(80.0, 9))
+        val sets = SessionSteer.entries.associateWith { Deload.ease(planned, it, bench, WeightUnit.KG) }
+        SteerSession(SteerPreview(bench, sets, WeightUnit.KG), initial, confirmText = "Start workout", onConfirm = {}, note = note)
+    }
+
+    @Test
+    fun steerSession_light() = capture("steer_session_light", dark = false) { Steer(SessionSteer.WEIGHT_AND_SETS) }
+
+    @Test
+    fun steerSession_nothingPicked_dark() = capture("steer_session_none_dark", dark = true) {
+        Steer(initial = null, note = "Sets you've ticked stay. The rest are filled in from your plan again, so changes you made to them are replaced.")
+    }
+
+    /** Large text: the choices scroll, the example and the button stay. */
+    @Test
+    fun steerSession_largeFont() = capture("steer_session_font_1_6", dark = false, fontScale = 1.6f) { Steer(SessionSteer.REPS) }
 }

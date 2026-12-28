@@ -8,7 +8,17 @@ into the new version's entry and writes the store notes from it. Versions are th
 
 ## Unreleased
 
+### Added
+- Choose what's easier today: "Make it easier" at the check-in, on any day, and in the menu of a
+  workout from your plan. Pick weight and sets, only weight, only sets or only reps, and see what
+  it does to one of your lifts before you decide. During a workout the sets you've ticked stay, the
+  rest are filled in again, and "Keep as planned" brings the plan back. It's still a lighter
+  session, so it won't count against your progress.
+
 ### Changed
+- A lighter session no longer cuts sets, weight and reps all at once. "Weight and sets" leaves the
+  reps as planned, and a 5/3/1 lift does this week's sets made easier, without the last all-out
+  set, instead of the deload week's. A whole lighter week works as before.
 - Moving around the app is smoother: pages glide in from the side and back out again, a workout
   slides up over the page you were on and down when you close it, tabs fade in, and the bottom
   bar slides away instead of vanishing. If your phone is set to reduce or remove animations,

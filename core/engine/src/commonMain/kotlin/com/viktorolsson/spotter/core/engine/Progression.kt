@@ -5,10 +5,11 @@ import com.viktorolsson.spotter.core.model.Mechanics
 import com.viktorolsson.spotter.core.model.MovementPattern
 import com.viktorolsson.spotter.core.model.ProgressionReason
 import com.viktorolsson.spotter.core.model.ProgressionRule
+import com.viktorolsson.spotter.core.model.SessionSteer
 import com.viktorolsson.spotter.core.model.WeightUnit
 import com.viktorolsson.spotter.core.model.isTimed
 import com.viktorolsson.spotter.core.model.toKg
-import kotlin.math.roundToLong
+import kotlin.math.roundToInt
 
 /** A completed working set from history. Weight null = bodyweight. */
 data class LoggedSet(val weightKg: Double?, val reps: Int, val rir: Int? = null)
@@ -170,18 +171,41 @@ object Progression {
         LoadFactors.snap(weightKg + increment(input.exercise, input.rule, input.unit), input.exercise, input.unit)
 }
 
-/** Deload week: about 60 % of the sets at 90 % of the weight, reps at the bottom of the range. */
+/** Makes a workout's targets easier: a whole deload week, or the part of one session the person chose. */
 object Deload {
     private const val SET_FACTOR = 0.6
     private const val WEIGHT_FACTOR = 0.9
+    private const val REP_FACTOR = 0.8
 
-    fun lighten(target: ProgressionTarget, exercise: Exercise, repMin: Int, unit: WeightUnit): ProgressionTarget {
-        val sets = (target.sets.size * SET_FACTOR).roundToLong().toInt().coerceAtLeast(2).coerceAtMost(target.sets.size)
-        return ProgressionTarget(
-            target.sets.take(sets).map { set ->
-                SetTarget(set.weightKg?.let { LoadFactors.roundDown(it * WEIGHT_FACTOR, exercise, unit) ?: it }, repMin)
-            },
-            ProgressionReason.DELOAD,
-        )
+    /** Deload week: about 60 % of the sets at 90 % of the weight, reps at the bottom of the range. */
+    fun lighten(sets: List<SetTarget>, exercise: Exercise, repMin: Int, unit: WeightUnit): List<SetTarget> =
+        fewerSets(sets).map { SetTarget(lighterWeight(it.weightKg, exercise, unit), repMin) }
+
+    /** One session with only what [steer] names made easier. An eased set is never an AMRAP: that's an all-out effort. */
+    fun ease(sets: List<SetTarget>, steer: SessionSteer, exercise: Exercise, unit: WeightUnit): List<SetTarget> {
+        fun lighter(set: SetTarget) = SetTarget(lighterWeight(set.weightKg, exercise, unit), set.reps)
+        return when (steer) {
+            SessionSteer.AS_PLANNED -> sets
+            SessionSteer.WEIGHT_AND_SETS -> fewerSets(sets).map(::lighter)
+            SessionSteer.WEIGHT -> sets.map(::lighter)
+            SessionSteer.SETS -> fewerSets(sets).map { it.copy(amrap = false) }
+            SessionSteer.REPS -> sets.map { SetTarget(it.weightKg, fewerReps(it.reps, exercise)) }
+        }
+    }
+
+    private fun fewerSets(sets: List<SetTarget>): List<SetTarget> =
+        sets.take((sets.size * SET_FACTOR).roundToInt().coerceAtLeast(2))
+
+    // Never above the planned weight: rounding stops at the empty bar, which can be heavier than a light one.
+    private fun lighterWeight(kg: Double?, exercise: Exercise, unit: WeightUnit): Double? =
+        kg?.let { (LoadFactors.roundDown(it * WEIGHT_FACTOR, exercise, unit) ?: it).coerceAtMost(it) }
+
+    /** At least one rep (or one step of a hold) fewer, down to a single one. */
+    private fun fewerReps(reps: Int, exercise: Exercise): Int {
+        val step = if (exercise.isTimed) Progression.TIMED_STEP_SECONDS else 1
+        return ((reps * REP_FACTOR / step).roundToInt() * step).coerceAtMost(reps - step).coerceAtLeast(minOf(step, reps))
     }
 }
+
+/** What each [SessionSteer] choice does to one exercise of the workout, to show before choosing. */
+data class SteerPreview(val exercise: Exercise, val sets: Map<SessionSteer, List<SetTarget>>, val unit: WeightUnit)

@@ -24,10 +24,12 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
@@ -35,6 +37,7 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
@@ -61,10 +64,12 @@ import org.koin.compose.viewmodel.koinViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.viktorolsson.spotter.core.engine.MobilityDrill
 import com.viktorolsson.spotter.core.engine.Plates
+import com.viktorolsson.spotter.core.engine.SteerPreview
 import com.viktorolsson.spotter.core.model.EffortScale
 import com.viktorolsson.spotter.core.model.NumberInput
 import com.viktorolsson.spotter.core.model.PersonalRecordType
 import com.viktorolsson.spotter.core.model.SessionExercise
+import com.viktorolsson.spotter.core.model.SessionSteer
 import com.viktorolsson.spotter.core.model.SetType
 import com.viktorolsson.spotter.core.model.UserPreferences
 import com.viktorolsson.spotter.core.model.WeightUnit
@@ -76,6 +81,7 @@ import com.viktorolsson.spotter.core.ui.component.EmptyState
 import com.viktorolsson.spotter.core.ui.component.LoadingState
 import com.viktorolsson.spotter.core.ui.component.SecondaryButton
 import com.viktorolsson.spotter.core.ui.component.SpotterTopBar
+import com.viktorolsson.spotter.core.ui.component.SteerSession
 import com.viktorolsson.spotter.core.ui.formatClock
 import com.viktorolsson.spotter.core.ui.theme.SpotterTheme
 import com.viktorolsson.spotter.core.ui.formatOneRepMax
@@ -91,6 +97,7 @@ import kotlin.time.Instant
 import com.viktorolsson.spotter.core.ui.resources.Res as CoreRes
 import com.viktorolsson.spotter.core.ui.resources.action_cancel
 import com.viktorolsson.spotter.core.ui.resources.action_undo
+import com.viktorolsson.spotter.core.ui.resources.steer_open
 import org.jetbrains.compose.resources.stringResource
 import com.viktorolsson.spotter.feature.session.resources.Res
 import com.viktorolsson.spotter.feature.session.resources.discard_body
@@ -116,6 +123,8 @@ import com.viktorolsson.spotter.feature.session.resources.session_empty_title
 import com.viktorolsson.spotter.feature.session.resources.session_finish
 import com.viktorolsson.spotter.feature.session.resources.session_minimize
 import com.viktorolsson.spotter.feature.session.resources.session_more
+import com.viktorolsson.spotter.feature.session.resources.session_steer_apply
+import com.viktorolsson.spotter.feature.session.resources.session_steer_note
 import com.viktorolsson.spotter.feature.session.resources.session_stopwatch
 import com.viktorolsson.spotter.feature.session.resources.session_workout_note
 import com.viktorolsson.spotter.feature.session.resources.set_deleted
@@ -134,6 +143,7 @@ internal fun SessionRoute(
     val uiState = lastActive(latest)
     val swap by viewModel.swap.collectAsStateWithLifecycle()
     val warmUpDone by viewModel.warmUpDone.collectAsStateWithLifecycle()
+    val steerPreview by viewModel.steerPreview.collectAsStateWithLifecycle()
 
     // Discarded (or finished elsewhere): nothing to show.
     LaunchedEffect(latest.loading, latest.session) {
@@ -221,6 +231,8 @@ internal fun SessionRoute(
             onSwapPick = viewModel::swapTo,
             onSwapClose = viewModel::closeSwap,
             onToggleDrill = viewModel::toggleDrill,
+            onSteerOpen = viewModel::loadSteerPreview,
+            onSteer = viewModel::steer,
         )
     }
 
@@ -252,6 +264,7 @@ internal fun SessionRoute(
             snackbarHostState = snackbar,
             celebration = celebration,
             warmUpDone = warmUpDone,
+            steerPreview = steerPreview,
         )
     }
 }
@@ -288,8 +301,11 @@ internal class SessionActions(
     val onSwapPick: (exerciseId: String, replaceInPlan: Boolean) -> Unit,
     val onSwapClose: () -> Unit,
     val onToggleDrill: (MobilityDrill) -> Unit,
+    val onSteerOpen: () -> Unit,
+    val onSteer: (SessionSteer) -> Unit,
 )
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun SessionScreen(
     state: SessionUiState,
@@ -303,10 +319,12 @@ internal fun SessionScreen(
     celebration: PrEvent? = null,
     warmUpDone: Set<MobilityDrill> = emptySet(),
     warmUpExpanded: Boolean = false,
+    steerPreview: SteerPreview? = null,
 ) {
     var menuOpen by remember { mutableStateOf(false) }
     var editingNote by rememberSaveable { mutableStateOf(false) }
     var stopwatchOpen by rememberSaveable { mutableStateOf(false) }
+    var steering by rememberSaveable { mutableStateOf(false) }
     var confirmFinish by rememberSaveable { mutableStateOf(false) }
     var confirmDiscard by rememberSaveable { mutableStateOf(false) }
     var platesFor by remember { mutableStateOf<Pair<SessionExercise, Double>?>(null) }
@@ -335,6 +353,7 @@ internal fun SessionScreen(
                 onFinish = { confirmFinish = true },
                 onNote = { editingNote = true },
                 onStopwatch = { stopwatchOpen = true },
+                onSteer = { keypad.focus(null, ""); steering = true }.takeIf { state.canSteer },
                 onDiscard = { confirmDiscard = true },
             )
         },
@@ -487,6 +506,18 @@ internal fun SessionScreen(
             onDismiss = { stopwatchOpen = false },
         )
     }
+    if (steering) {
+        LaunchedEffect(Unit) { actions.onSteerOpen() }
+        ModalBottomSheet(onDismissRequest = { steering = false }, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+            SteerSession(
+                preview = steerPreview,
+                initial = null,
+                confirmText = stringResource(Res.string.session_steer_apply),
+                onConfirm = { steering = false; actions.onSteer(it) },
+                note = stringResource(Res.string.session_steer_note),
+            )
+        }
+    }
     if (confirmFinish) {
         val allSets = session.exercises.flatMap { it.sets }
         val completed = allSets.count { it.isCompleted }
@@ -555,6 +586,8 @@ private fun SessionTopBar(
     onFinish: () -> Unit,
     onNote: () -> Unit,
     onStopwatch: () -> Unit,
+    /** Null when there's nothing to make easier. */
+    onSteer: (() -> Unit)?,
     onDiscard: () -> Unit,
 ) {
     SpotterTopBar(
@@ -585,6 +618,12 @@ private fun SessionTopBar(
                     Icon(Icons.Rounded.MoreVert, stringResource(Res.string.session_more))
                 }
                 DropdownMenu(expanded = menuOpen, onDismissRequest = { onMenuOpenChange(false) }) {
+                    if (onSteer != null) {
+                        DropdownMenuItem(
+                            text = { Text(stringResource(CoreRes.string.steer_open)) },
+                            onClick = { onMenuOpenChange(false); onSteer() },
+                        )
+                    }
                     DropdownMenuItem(
                         text = { Text(stringResource(Res.string.session_workout_note)) },
                         onClick = { onMenuOpenChange(false); onNote() },

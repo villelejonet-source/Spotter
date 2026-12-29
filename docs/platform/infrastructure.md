@@ -360,10 +360,24 @@ two `trainer_links` indexes, on an empty table, and `sync_rows_set_entry_exercis
   1.6.0) then notices on its next sync, compares everything and sends what's missing. Edits made
   only on the website after the copy are gone.
 
-  **Putting a copy back** (rehearsed on the local stack 2026-12-29): into a database with every
-  migration applied and no data, as the `postgres` user, in one transaction:
-  `psql "$DB_URL" -v ON_ERROR_STOP=1 --single-transaction -f <file>`. To get back single tables or
-  accounts, load the copy into the local stack and take the rows from there.
+  **Putting a whole copy back:** into a Supabase project with every migration applied and no data,
+  as the `postgres` user, in one transaction:
+  `psql "$DB_URL" -v ON_ERROR_STOP=1 --single-transaction -f <file>`. Rehearsed with test data on
+  the local stack only (2026-12-29), never on a real project.
+
+  **Getting back single tables or accounts:** load the copy into the local stack and take the rows
+  from there. Production's sign-in tables can be newer than the local ones, so this leaves out
+  sessions and other short-lived sign-in data (tested with a production copy 2026-12-29):
+
+  ```bash
+  supabase db start && supabase db reset --local
+  ```
+
+  ```bash
+  awk '/^COPY /{skip = !/^COPY "(public"|auth"."(users|identities)")/} !skip; /^\\\.$/{skip=0}' <file> | docker exec -i supabase_db_spotter psql -U postgres -d postgres -v ON_ERROR_STOP=1 --single-transaction -q
+  ```
+
+  Afterwards, `supabase stop --no-backup` deletes the local database, and everyone's data with it.
 - **Usage overview:** `/admin` on the website (an Admin item in the navigation for accounts
   tagged admin) shows accounts and
   sign-ups per week, last sign-in, last active (the newer of the account's newest synced row

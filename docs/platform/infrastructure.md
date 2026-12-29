@@ -213,6 +213,8 @@ supabase migration list   # local and remote should now match, except the ones t
 supabase db push          # applies the rest and records them
 ```
 
+**Save a copy of production first** ("Operations", "Backups"): there's nothing else to go back to.
+
 **Test a migration locally before applying it.** There's no staging project, so new migrations
 are checked on a local stack first, with the commands in `CLAUDE.md`, "Build and test"
 (`supabase db start` builds a fresh database from every migration, as CI does).
@@ -342,9 +344,26 @@ two `trainer_links` indexes, on an empty table, and `sync_rows_set_entry_exercis
 
 ## Operations
 
-- **Backups: none today.** The project is on Supabase Free, which has no backups (see
-  "Hosting"), so a lost or corrupted database can't be restored from Supabase. Moving to Pro gives daily backups; add point-in-time
-  recovery once paying users exist. Users can export their data from the website (JSON/CSV).
+- **Backups: by hand, before every migration.** The project is on Supabase Free, which has no
+  backups (see "Hosting"). Moving to Pro gives daily backups; add point-in-time recovery once
+  paying users exist. Until then, before applying a migration, and now and then in between, save a
+  copy to `.private/` (git-ignored: it holds everyone's data and password hashes, so it never
+  leaves this Mac, and old ones get deleted):
+
+  ```bash
+  mkdir -p .private/backups && supabase db dump --project-ref gaherwthntdonrsuowbh --data-only --use-copy --schema auth,public -f .private/backups/$(date +%Y-%m-%d-%H%M).sql
+  ```
+
+  Each phone also holds its own user's data, but only sends what changed since its last sync.
+  **After rows are lost or an old copy is put back**, add a row to `backup_restores` in the SQL
+  editor (`insert into public.backup_restores default values;`). Every phone (from the version after
+  1.6.0) then notices on its next sync, compares everything and sends what's missing. Edits made
+  only on the website after the copy are gone.
+
+  **Putting a copy back** (rehearsed on the local stack 2026-12-29): into a database with every
+  migration applied and no data, as the `postgres` user, in one transaction:
+  `psql "$DB_URL" -v ON_ERROR_STOP=1 --single-transaction -f <file>`. To get back single tables or
+  accounts, load the copy into the local stack and take the rows from there.
 - **Usage overview:** `/admin` on the website (an Admin item in the navigation for accounts
   tagged admin) shows accounts and
   sign-ups per week, last sign-in, last active (the newer of the account's newest synced row
@@ -369,7 +388,9 @@ two `trainer_links` indexes, on an empty table, and `sync_rows_set_entry_exercis
   shows anything new, configure it without personal data and update the policy first.
 - **Abuse limits:** Supabase Auth rate limits on sign-in emails (dashboard). `push_rows` is the
   only way to write: it accepts known table names only, at most 1000 rows per call and 16 KB
-  per row, and always writes as the caller.
+  per row, and always writes as the caller. An account can store 100,000 rows and 50 MB. Several
+  accounts together can still fill the database, so look at its size now and then
+  (`select pg_size_pretty(pg_database_size(current_database()));`, 13 MB on 2026-12-29; Free allows 500 MB).
 - **Secrets:** only the publishable key is used by the app and website (`web/.env.example` says
   so; `NEXT_PUBLIC_*` values are compiled into the browser bundle). The secret/service key is
   never put in Vercel or the app; anything that needs it later (webhooks for payments) goes in a

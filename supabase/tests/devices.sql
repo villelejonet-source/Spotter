@@ -69,6 +69,13 @@ select pg_temp.expect('row belongs to the caller',
     (select user_id from public.devices where device_id = '10000000-0000-4000-8000-000000000001'),
     '00000000-0000-4000-8000-000000000011'::uuid);
 
+-- After rows were lost or rolled back, check-ins say when, so phones send everything again.
+select pg_temp.expect('no restore yet',
+    public.check_in_device('10000000-0000-4000-8000-000000000001', 7, 8), null::timestamptz);
+insert into public.backup_restores (restored_at) values ('2026-12-01 10:00Z'), ('2026-12-02 10:00Z');
+select pg_temp.expect('the latest restore',
+    public.check_in_device('10000000-0000-4000-8000-000000000001', 7, 8), '2026-12-02 10:00Z'::timestamptz);
+
 -- An update moves the same row forward instead of adding one.
 update public.devices set last_synced_at = now() - interval '3 days', created_at = now() - interval '3 days'
 where device_id = '10000000-0000-4000-8000-000000000001';

@@ -5,7 +5,21 @@ export type Database = {
   
   "public": {
           Tables: {
-            "devices": {
+            "backup_restores": {
+                  Row: {
+                    "restored_at": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "restored_at"?: string
+                  }
+                  Update: {
+                    "restored_at"?: string
+                  }
+                  Relationships: [
+                    
+                  ]
+                },"devices": {
                   Row: {
                     "created_at": string,"device_id": string,"last_synced_at": string,"schema_version": number,"user_id": string,"version_code": number
                   }
@@ -280,7 +294,7 @@ export type Database = {
 { Args: { "owner_id": string }; Returns: boolean
                            },
 "check_in_device":
-{ Args: { "device_id": string,"schema_version": number,"version_code": number }; Returns: undefined
+{ Args: { "device_id": string,"schema_version": number,"version_code": number }; Returns: string
                            },
 "create_trainer_invite":
 { Args: { "label"?: string }; Returns: {

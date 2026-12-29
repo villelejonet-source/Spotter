@@ -405,9 +405,9 @@ class SupabaseSyncRemote internal constructor(private val clientOrNull: suspend 
         client().postgrest.rpc("push_rows", buildJsonObject { put("rows", json.encodeToJsonElement(rows)) })
     }
 
-    override suspend fun checkIn(device: DeviceCheckIn) {
-        client().postgrest.rpc("check_in_device", json.encodeToJsonElement(device).jsonObject)
-    }
+    // OrNull: a server whose check_in_device doesn't answer yet sends an empty body.
+    override suspend fun checkIn(device: DeviceCheckIn): String? =
+        client().postgrest.rpc("check_in_device", json.encodeToJsonElement(device).jsonObject).decodeAsOrNull<String>()
 
     private val json = Json { encodeDefaults = true }
 

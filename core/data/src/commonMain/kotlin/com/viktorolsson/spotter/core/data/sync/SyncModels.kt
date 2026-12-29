@@ -60,8 +60,11 @@ interface SyncRemote {
     /** Uploads changes; the server keeps whichever version is newer. */
     suspend fun push(rows: List<SyncRow>)
 
-    /** Records that this install just synced, with its versions (see [DeviceCheckIn]). */
-    suspend fun checkIn(device: DeviceCheckIn)
+    /**
+     * Records that this install just synced, with its versions (see [DeviceCheckIn]). Answers when
+     * the server last lost rows or had an old copy put back; null when it never did.
+     */
+    suspend fun checkIn(device: DeviceCheckIn): String?
 }
 
 /** What to do the first time a phone with its own data meets a non-empty backup. */

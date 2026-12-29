@@ -1,5 +1,6 @@
 package com.viktorolsson.spotter.feature.today
 
+import androidx.compose.runtime.Composable
 import androidx.navigation.NavGraphBuilder
 import androidx.navigation.compose.composable
 import kotlinx.serialization.Serializable
@@ -8,6 +9,7 @@ import kotlinx.serialization.Serializable
 data object TodayRoute
 
 fun NavGraphBuilder.todayScreen(
+    frame: @Composable (screen: @Composable () -> Unit) -> Unit,
     onOpenSession: (sessionId: Long) -> Unit,
     onOpenPlan: () -> Unit,
     onBuildPlan: () -> Unit,
@@ -16,9 +18,11 @@ fun NavGraphBuilder.todayScreen(
     onOpenProfile: () -> Unit,
 ) {
     composable<TodayRoute> {
-        TodayRoute(
-            onOpenSession = onOpenSession, onOpenPlan = onOpenPlan, onBuildPlan = onBuildPlan,
-            onOpenLevels = onOpenLevels, onOpenYearInReview = onOpenYearInReview, onOpenProfile = onOpenProfile,
-        )
+        frame {
+            TodayRoute(
+                onOpenSession = onOpenSession, onOpenPlan = onOpenPlan, onBuildPlan = onBuildPlan,
+                onOpenLevels = onOpenLevels, onOpenYearInReview = onOpenYearInReview, onOpenProfile = onOpenProfile,
+            )
+        }
     }
 }

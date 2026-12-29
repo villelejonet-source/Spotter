@@ -52,6 +52,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalHapticFeedback
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
@@ -137,14 +139,15 @@ internal fun SessionRoute(
     onClose: () -> Unit,
     viewModel: SessionViewModel = koinViewModel(),
 ) {
-    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val latest by viewModel.uiState.collectAsStateWithLifecycle()
+    val uiState = lastActive(latest)
     val swap by viewModel.swap.collectAsStateWithLifecycle()
     val warmUpDone by viewModel.warmUpDone.collectAsStateWithLifecycle()
     val steerPreview by viewModel.steerPreview.collectAsStateWithLifecycle()
 
     // Discarded (or finished elsewhere): nothing to show.
-    LaunchedEffect(uiState.loading, uiState.session) {
-        if (!uiState.loading && uiState.session?.isActive != true) onClose()
+    LaunchedEffect(latest.loading, latest.session) {
+        if (!latest.loading && latest.session?.isActive != true) onClose()
     }
     KeepScreenOn()
     RequestNotificationPermission()
@@ -249,19 +252,36 @@ internal fun SessionRoute(
     }
     val now by rememberTicker()
 
-    SessionScreen(
-        state = uiState,
-        session = session,
-        swap = swap,
-        now = now,
-        keypad = keypad,
-        cardActions = cardActions,
-        actions = actions,
-        snackbarHostState = snackbar,
-        celebration = celebration,
-        warmUpDone = warmUpDone,
-        steerPreview = steerPreview,
-    )
+    Box(if (latest.session?.isActive == true) Modifier else Modifier.ignoreTouches()) {
+        SessionScreen(
+            state = uiState,
+            session = session,
+            swap = swap,
+            now = now,
+            keypad = keypad,
+            cardActions = cardActions,
+            actions = actions,
+            snackbarHostState = snackbar,
+            celebration = celebration,
+            warmUpDone = warmUpDone,
+            steerPreview = steerPreview,
+        )
+    }
+}
+
+/** Finished or discarded, the workout stays drawn as it was while its screen slides away. */
+@Composable
+internal fun lastActive(latest: SessionUiState): SessionUiState {
+    var shown by remember { mutableStateOf(latest) }
+    if (shown.session?.isActive != true || latest.session?.isActive == true) shown = latest
+    return shown
+}
+
+/** A late tap on the leaving workout would change it in the history. */
+internal fun Modifier.ignoreTouches(): Modifier = pointerInput(Unit) {
+    awaitPointerEventScope {
+        while (true) awaitPointerEvent(PointerEventPass.Initial).changes.forEach { it.consume() }
+    }
 }
 
 /** Screen-level callbacks; one instance per screen. */

@@ -127,7 +127,7 @@ fun PlanDayWithExercises.toModel() = PlanDay(
     },
 )
 
-fun PlanExerciseEntity.toTarget() = PlanTarget(sets = sets, repMin = repMin, repMax = repMax, targetRir = targetRir, trainingMaxKg = trainingMaxKg)
+fun PlanExerciseEntity.toTarget() = PlanTarget(sets = sets, repMin = repMin, repMax = repMax, targetRir = targetRir, progressionRule = progressionRule, trainingMaxKg = trainingMaxKg)
 
 fun UserProfileEntity.toModel() = UserProfile(
     sex = sex,

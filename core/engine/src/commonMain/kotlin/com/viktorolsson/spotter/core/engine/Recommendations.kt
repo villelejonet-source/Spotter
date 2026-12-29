@@ -25,8 +25,11 @@ import kotlinx.datetime.LocalDate
 import kotlinx.datetime.daysUntil
 import kotlinx.datetime.until
 
-/** One session's working sets of an exercise (deload sessions excluded). */
-data class ExerciseExposure(val date: LocalDate, val sets: List<LoggedSet>) {
+/**
+ * One session's working sets of an exercise (deload sessions excluded), and the place in a plan
+ * they were done for, if any.
+ */
+data class ExerciseExposure(val date: LocalDate, val sets: List<LoggedSet>, val planExerciseId: Long? = null) {
     private val lifts get() = sets.filter { isLift(it.reps) }
 
     /** Any set with weight: then [score] is in kg, otherwise in reps. */
@@ -36,6 +39,34 @@ data class ExerciseExposure(val date: LocalDate, val sets: List<LoggedSet>) {
     val score: Double
         get() = lifts.maxOfOrNull { set -> set.weightKg?.let { epley(it, set.reps) } ?: set.reps.toDouble() } ?: 0.0
     val bestSet: LoggedSet? get() = lifts.maxWithOrNull(bestSetOrder({ it.weightKg }, { it.reps }))
+
+    /**
+     * True when this session moved the lift on from [earlier] ones: a better [score], more weight
+     * than ever for at least [repMin] reps, or more reps at a weight used before. The score alone
+     * would call the plan's own next step, more weight for fewer reps, a step back.
+     */
+    internal fun improvesOn(earlier: List<ExerciseExposure>, repMin: Int): Boolean {
+        if (score > earlier.maxOf { it.score } * IMPROVEMENT) return true
+        val before = earlier.flatMap { it.lifts }
+        return lifts.any { set ->
+            val asHeavy = before.filter { it.kg >= set.kg }
+            if (asHeavy.isEmpty()) set.reps >= repMin else asHeavy.any { it.kg == set.kg } && asHeavy.all { it.reps < set.reps }
+        }
+    }
+
+    /** True when this session's best set was no heavier and no longer than [previous]'s, and clearly worse. */
+    internal fun fellFrom(previous: ExerciseExposure): Boolean {
+        val now = bestSet ?: return false
+        val before = previous.bestSet ?: return false
+        return now.kg <= before.kg && now.reps <= before.reps && score < previous.score * FALL
+    }
+
+    private val LoggedSet.kg: Double get() = weightKg ?: 0.0
+
+    private companion object {
+        const val IMPROVEMENT = 1.005
+        const val FALL = 0.975
+    }
 }
 
 /**
@@ -64,7 +95,12 @@ data class PlanSlot(
      * max, so it's left out of plateau and falling-performance checks.
      */
     val fiveThreeOne: Boolean = false,
-)
+) {
+    /** What it asks for: two slots of a lift with the same targets are the same work. */
+    private val targets get() = listOf(sets, repMin, repMax, targetRir, rule, fiveThreeOne)
+
+    internal fun asksTheSameAs(other: PlanSlot) = targets == other.targets
+}
 
 /** A previously applied variation swap that may be due to switch back. */
 data class AppliedVariation(val action: RecommendationAction.SwapVariation, val appliedOn: LocalDate)
@@ -99,7 +135,16 @@ data class RecommendationContext(
     val tried: Map<String, List<TriedFix>> = emptyMap(),
     /** Lifts changed or dismissed recently: given time before they're judged again. */
     val cooling: Set<String> = emptySet(),
-)
+) {
+    /**
+     * The sessions that say how [slot]'s lift is going: all of them but those the plan asks
+     * something else of (the light day, for the heavy one), which don't compare.
+     */
+    internal fun historyOf(slot: PlanSlot): List<ExerciseExposure> {
+        val otherWork = plan.filterNot { it.asksTheSameAs(slot) }.map { it.planExerciseId }.toSet()
+        return history[slot.exercise.id].orEmpty().filter { it.planExerciseId !in otherWork }
+    }
+}
 
 data class RecommendationDraft(
     val type: RecommendationType,
@@ -126,7 +171,6 @@ object RecommendationEngine {
     private const val MIN_STALLED_SESSIONS = 3
     private const val MIN_STALLED_DAYS = 21L
     private const val LONG_IN_RANGE_DAYS = 42L
-    private const val IMPROVEMENT = 1.005
     private const val DELOAD_EVERY_WEEKS = 6
 
     /** Days looked back over for low check-ins, and how many low workouts in them suggest a deload. */
@@ -148,36 +192,34 @@ object RecommendationEngine {
         val plateaus = if (!PlanReviewEngine.planAge(ctx).ready) emptyList() else ctx.plan
             .filter { !it.fiveThreeOne }
             .distinctBy { it.exercise.id }
-            .mapNotNull { slot -> detectPlateau(slot, ctx.history[slot.exercise.id].orEmpty()) }
+            .mapNotNull { slot -> detectPlateau(slot, ctx.historyOf(slot)) }
         val deload = if (ctx.deloadRecentlyHandled) null else deload(ctx, plateaus)
         return listOfNotNull(deload) + returnFromVariations(ctx)
     }
 
     /**
-     * Stalled when the best estimated 1RM (or reps, for bodyweight) hasn't improved for
+     * Stalled when no session has moved the lift on ([ExerciseExposure.improvesOn]) for
      * 3+ sessions over 3+ weeks, or the progression target was missed twice in a row.
-     * A lift set to no progression is held on purpose, so it never stalls.
+     * A lift held on purpose never stalls: one set to no progression, or bodyweight work
+     * with every set at the top of its range.
      */
     fun detectPlateau(slot: PlanSlot, history: List<ExerciseExposure>): Plateau? {
         val exposures = history.comparable()
         if (exposures.size < 2 || slot.rule == ProgressionRule.NONE) return null
-        var bestSoFar = exposures.first().score
-        var lastImprovement = 0
-        exposures.forEachIndexed { i, exposure ->
-            if (i > 0 && exposure.score > bestSoFar * IMPROVEMENT) lastImprovement = i
-            bestSoFar = maxOf(bestSoFar, exposure.score)
-        }
+        val latest = exposures.last()
+        if (!latest.weighted && latest.sets.all { it.reps >= slot.repMax }) return null
+        val lastImprovement = exposures.indices.drop(1).lastOrNull { exposures[it].improvesOn(exposures.take(it), slot.repMin) } ?: 0
         val stalled = exposures.size - 1 - lastImprovement
-        val stalledDays = exposures[lastImprovement].date.daysUntil(exposures.last().date).toLong()
+        val stalledDays = exposures[lastImprovement].date.daysUntil(latest.date).toLong()
         val missedTwice = exposures.takeLast(2).let { last -> last.size == 2 && last.all { missed(slot, it.sets) } }
         if (!missedTwice && (stalled < MIN_STALLED_SESSIONS || stalledDays < MIN_STALLED_DAYS)) return null
         return Plateau(
             slot = slot,
-            latest = exposures.last().bestSet,
+            latest = latest.bestSet,
             sessions = maxOf(stalled, if (missedTwice) 2 else 0),
             weeks = (stalledDays / 7).toInt(),
             missedTwice = missedTwice,
-            historyDays = exposures.first().date.daysUntil(exposures.last().date).toLong(),
+            historyDays = exposures.first().date.daysUntil(latest.date).toLong(),
         )
     }
 
@@ -251,8 +293,8 @@ object RecommendationEngine {
      */
     private fun deload(ctx: RecommendationContext, plateaus: List<Plateau>): RecommendationDraft? {
         val falling = ctx.plan.filter { !it.fiveThreeOne }.distinctBy { it.exercise.id }.filter { slot ->
-            val exposures = ctx.history[slot.exercise.id].orEmpty().comparable()
-            exposures.size >= 3 && exposures.last().score < exposures[exposures.size - 2].score * 0.975
+            val exposures = ctx.historyOf(slot).comparable()
+            exposures.size >= 3 && exposures.last().fellFrom(exposures[exposures.size - 2])
         }
         val nearFailure = ctx.recentRir.size >= 4 && ctx.recentRir.average() <= 0.5
         val (reason, lifts) = when {

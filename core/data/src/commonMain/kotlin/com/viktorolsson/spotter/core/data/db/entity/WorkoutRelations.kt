@@ -2,6 +2,7 @@ package com.viktorolsson.spotter.core.data.db.entity
 
 import androidx.room.Embedded
 import androidx.room.Relation
+import com.viktorolsson.spotter.core.model.PlanTarget
 
 data class SessionWithExercises(
     @Embedded val session: WorkoutSessionEntity,
@@ -55,20 +56,24 @@ data class ExerciseHistorySet(
     val startedAt: kotlin.time.Instant,
 )
 
-/** One (exercise, finished session) pair; the session's start and whether it was a deload. */
+/** An exercise in a finished session, with whether that was a deload and its check-ins. */
 data class ExerciseSessionRef(
     val exerciseId: String,
+    val sessionExerciseId: Long,
     val sessionId: Long,
-    val startedAt: kotlin.time.Instant,
     val isDeload: Boolean,
-    val readiness: Int? = null,
-    val feel: Int? = null,
+    val readiness: Int?,
+    val feel: Int?,
+    /** What its place in the plan asks for now; null when it wasn't planned, or the plan row is gone. */
+    @Embedded val target: PlanTarget?,
 )
 
 /** A logged set with its session's start time, for per-exercise history. */
 data class DatedSet(
     @Embedded val set: SetEntryEntity,
     val sessionId: Long,
+    /** The place in a plan it was done for, if any. */
+    val planExerciseId: Long?,
     val startedAt: kotlin.time.Instant,
     /** The session's lighter flag and check-ins, to tell lighter sessions and rough days apart. */
     val isDeload: Boolean,

@@ -11,6 +11,7 @@ import com.viktorolsson.spotter.core.model.MuscleVolume
 import com.viktorolsson.spotter.core.model.ProgressionRule
 import com.viktorolsson.spotter.core.model.RecommendationAction
 import com.viktorolsson.spotter.core.model.RecommendationType
+import com.viktorolsson.spotter.core.model.WeightUnit
 import kotlinx.datetime.DateTimeUnit
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.minus
@@ -63,6 +64,84 @@ class RecommendationTest {
             ExerciseExposure(today.minus(4L - i, DateTimeUnit.WEEK), List(3) { LoggedSet(80.0 + i * 2.5, 8) })
         }
         assertNull(RecommendationEngine.detectPlateau(bench, rising))
+    }
+
+    /** [weeks] weekly sessions ending today, each done exactly as [Progression] asked. */
+    private fun trained(slot: PlanSlot, startKg: Double, weeks: Int): List<ExerciseExposure> {
+        val done = mutableListOf<List<LoggedSet>>()
+        repeat(weeks) {
+            val target = Progression.next(
+                ProgressionInput(
+                    slot.exercise, slot.rule, slot.sets, slot.repMin, slot.repMax, slot.targetRir,
+                    history = done.reversed(), startingWeightKg = startKg, unit = WeightUnit.KG,
+                ),
+            )
+            done += target.sets.map { LoggedSet(it.weightKg, it.reps) }
+        }
+        return done.mapIndexed { i, sets -> ExerciseExposure(today.minus((weeks - 1L - i), DateTimeUnit.WEEK), sets) }
+    }
+
+    /** More weight for fewer reps lowers the estimated 1RM, but it's what the plan asked for. */
+    @Test
+    fun `following the plan is never a stall or a fall or a drop in the trend`() {
+        val plan = listOf(slot("barbell-bench-press", 1, repMin = 8), slot("barbell-row", 2, repMin = 8))
+        (2..16).forEach { weeks ->
+            val history = plan.associate { it.exercise.id to trained(it, 60.0, weeks) }
+            val context = ctx(plan, history, recentRir = listOf(0, 0, 1, 0), trainingDates = listOf(today))
+            plan.forEach { assertNull(RecommendationEngine.detectPlateau(it, history.getValue(it.exercise.id)), "week $weeks") }
+            assertTrue(RecommendationEngine.evaluate(context).isEmpty(), "week $weeks")
+            PlanReviewEngine.trends(context).forEach { assertTrue(it.change > 0, "week $weeks: ${it.change}") }
+        }
+    }
+
+    /** Each day climbs its own range, so sessions of the two days say nothing about each other. */
+    @Test
+    fun `a lift with a heavy and a light day is judged on each day's own sessions`() {
+        val plan = listOf("barbell-bench-press", "barbell-row").flatMapIndexed { i, id ->
+            listOf(slot(id, 2L * i + 1, repMin = 4, repMax = 6), slot(id, 2L * i + 2, dayId = 2, repMin = 6, repMax = 10))
+        }
+        (2..12).forEach { weeks ->
+            val history = plan.groupBy { it.exercise.id }.mapValues { (_, days) ->
+                val (heavy, light) = days
+                trained(heavy, 90.0, weeks).map { it.copy(date = it.date.minus(3, DateTimeUnit.DAY), planExerciseId = heavy.planExerciseId) }
+                    .zip(trained(light, 80.0, weeks).map { it.copy(planExerciseId = light.planExerciseId) }) { a, b -> listOf(a, b) }.flatten()
+            }
+            val context = ctx(plan, history, recentRir = listOf(0, 0, 1, 0), trainingDates = listOf(today))
+            assertTrue(RecommendationEngine.evaluate(context).isEmpty(), "week $weeks")
+            PlanReviewEngine.trends(context).forEach { assertTrue(it.change > 0, "week $weeks: ${it.change}") }
+        }
+    }
+
+    /** Weekly sessions of three sets each, ending today. */
+    private fun weekly(vararg sets: Pair<Double?, Int>) = sets.mapIndexed { i, (kg, reps) ->
+        ExerciseExposure(today.minus(sets.size - 1L - i, DateTimeUnit.WEEK), List(3) { LoggedSet(kg, reps) })
+    }
+
+    @Test
+    fun `climbing back after a reset is not progress`() {
+        val bench = slot("barbell-bench-press", 1)
+        assertNotNull(RecommendationEngine.detectPlateau(bench, weekly(100.0 to 8, 90.0 to 8, 95.0 to 8, 100.0 to 8)))
+    }
+
+    @Test
+    fun `a heavier weight below the rep range is not progress`() {
+        val bench = slot("barbell-bench-press", 1)
+        assertNotNull(RecommendationEngine.detectPlateau(bench, weekly(100.0 to 8, 100.0 to 8, 100.0 to 8, 105.0 to 4)))
+    }
+
+    /** Nothing more to ask for: the plan itself holds these at the top of the range. */
+    @Test
+    fun `bodyweight work at the top of its range is not a stall`() {
+        val pullUps = slot("pull-up", 1)
+        assertNull(RecommendationEngine.detectPlateau(pullUps, flat(null, 12, sessions = 5)))
+        assertNotNull(RecommendationEngine.detectPlateau(pullUps, flat(null, 9, sessions = 5)))
+    }
+
+    @Test
+    fun `a lighter day with more reps is no fall`() {
+        val plan = listOf(slot("barbell-bench-press", 1), slot("barbell-row", 2))
+        val history = plan.associate { it.exercise.id to weekly(80.0 to 10, 100.0 to 5, 80.0 to 10) }
+        assertTrue(RecommendationEngine.evaluate(ctx(plan, history, recentRir = listOf(0, 0, 1, 0))).isEmpty())
     }
 
     @Test

@@ -11,7 +11,7 @@ import kotlinx.datetime.LocalDate
 import kotlinx.datetime.daysUntil
 import kotlinx.datetime.minus
 
-/** How a main lift moved over the review period: its best estimated 1RM first and last. */
+/** How a main lift moved over the review period: its best estimated 1RM (or top weight) first and last. */
 data class LiftTrend(val exercise: Exercise, val fromScore: Double, val toScore: Double) {
     /** Change as a fraction: 0.05 is 5 % stronger. */
     val change: Double get() = if (fromScore > 0) toScore / fromScore - 1 else 0.0
@@ -88,7 +88,7 @@ object PlanReviewEngine {
         val taken = mutableSetOf<String>()
         return mainLifts(ctx)
             .filter { it.exercise.id !in ctx.cooling }
-            .mapNotNull { slot -> RecommendationEngine.detectPlateau(slot, ctx.history[slot.exercise.id].orEmpty()) }
+            .mapNotNull { slot -> RecommendationEngine.detectPlateau(slot, ctx.historyOf(slot)) }
             .sortedByDescending { p -> ctx.focusAreas.any { area -> p.slot.exercise.primaryMuscles.any { it in area.muscles } } }
             .mapNotNull { plateau ->
                 val options = options(plateau, ctx, taken)
@@ -100,9 +100,21 @@ object PlanReviewEngine {
     /** Each main lift's change from its first to its latest session since [since]. */
     fun trends(ctx: RecommendationContext, since: LocalDate = ctx.today.minus(TREND_DAYS, DateTimeUnit.DAY)): List<LiftTrend> =
         mainLifts(ctx).mapNotNull { slot ->
-            val period = ctx.history[slot.exercise.id].orEmpty().filter { it.date >= since }.comparable()
-            if (period.size < 2) null else LiftTrend(slot.exercise, period.first().score, period.last().score)
+            val period = ctx.historyOf(slot).filter { it.date >= since }.comparable()
+            if (period.size < 2) null else trend(slot, period.first(), period.last())
         }
+
+    /**
+     * By estimated 1RM, or by the top weight when that went up within the rep range and says
+     * more: the plan trades reps for weight, which lowers the estimate.
+     */
+    private fun trend(slot: PlanSlot, first: ExerciseExposure, last: ExerciseExposure): LiftTrend {
+        val byScore = LiftTrend(slot.exercise, first.score, last.score)
+        val from = first.bestSet?.weightKg ?: return byScore
+        val (to, reps) = last.bestSet ?: return byScore
+        if (to == null || to <= from || reps < slot.repMin) return byScore
+        return maxOf(byScore, LiftTrend(slot.exercise, from, to), compareBy { it.change })
+    }
 
     /**
      * Today's review, if one is due: [REVIEW_DAYS] after [since] (the plan's start or the

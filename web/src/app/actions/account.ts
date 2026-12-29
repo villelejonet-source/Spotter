@@ -8,7 +8,8 @@ import type { ActionResult } from "./plans";
 
 export async function signOut() {
   const supabase = await createClient();
-  await supabase.auth.signOut();
+  // Only this browser: the default ends every session, which would stop the phone's backup.
+  await supabase.auth.signOut({ scope: "local" });
   // A password-reset session that signs out shouldn't leave the reset page open.
   (await cookies()).delete(RECOVERY_COOKIE);
   redirect("/login?notice=signed-out");

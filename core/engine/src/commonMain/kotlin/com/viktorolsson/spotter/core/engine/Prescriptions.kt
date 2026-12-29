@@ -1,7 +1,10 @@
 package com.viktorolsson.spotter.core.engine
 
+import com.viktorolsson.spotter.core.model.Exercise
 import com.viktorolsson.spotter.core.model.ExperienceLevel
 import com.viktorolsson.spotter.core.model.Goal
+import com.viktorolsson.spotter.core.model.Mechanics
+import com.viktorolsson.spotter.core.model.isTimed
 
 /** Sets are a range; experience picks within it (new → low end, advanced → high end). */
 data class Prescription(
@@ -23,6 +26,13 @@ data class Prescription(
 fun timedHoldSeconds(experience: ExperienceLevel): IntRange = when (experience) {
     ExperienceLevel.NEW -> 20..40
     else -> 30..60
+}
+
+/** The range for an exercise put in a plan without a goal's [prescription]: seconds for a hold, reps for the rest. */
+fun defaultReps(exercise: Exercise): IntRange = when {
+    exercise.isTimed -> timedHoldSeconds(ExperienceLevel.INTERMEDIATE)
+    exercise.mechanics == Mechanics.COMPOUND -> 6..10
+    else -> 10..15
 }
 
 /**

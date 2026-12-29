@@ -4,6 +4,8 @@ import com.viktorolsson.spotter.core.engine.Fixtures.byId
 import com.viktorolsson.spotter.core.engine.Fixtures.library
 import com.viktorolsson.spotter.core.model.Limitation
 import com.viktorolsson.spotter.core.model.MovementPattern
+import com.viktorolsson.spotter.core.model.PlanExercise
+import com.viktorolsson.spotter.core.model.ProgressionRule
 import com.viktorolsson.spotter.core.model.WeightUnit
 import com.viktorolsson.spotter.core.model.fromKg
 import kotlin.test.Test
@@ -75,5 +77,19 @@ class SwapTest {
         // Different anchor families or unloaded targets can't be converted.
         assertNull(convert("barbell-bench-press", 100.0, "back-squat"))
         assertNull(convert("lat-pulldown", 60.0, "pull-up"))
+    }
+
+    @Test
+    fun `a swap in the plan takes the training max and rep range along only when they fit`() {
+        fun swapped(from: String, to: String, reps: IntRange, trainingMaxKg: Double? = null) =
+            PlanExercise(1, byId.getValue(from), 0, 3, reps.first, reps.last, null, 120, ProgressionRule.LINEAR, null, null, trainingMaxKg, cycleWeek = 3)
+                .swappedFor(byId.getValue(to), startingWeightKg = null, WeightUnit.KG)
+                .let { Triple(it.repMin..it.repMax, it.trainingMaxKg, it.cycleWeek) }
+
+        assertEquals(Triple(5..8, null, 3), swapped("barbell-bench-press", "dumbbell-bench-press", 5..8))
+        assertEquals(Triple(1..5, 40.0, 3), swapped("barbell-bench-press", "dumbbell-bench-press", 1..5, trainingMaxKg = 100.0))
+        assertEquals(Triple(6..10, null, 1), swapped("barbell-bench-press", "push-up", 1..5, trainingMaxKg = 100.0))
+        assertEquals(Triple(10..15, null, 3), swapped("plank", "dead-bug", 45..60))
+        assertEquals(Triple(45..60, null, 3), swapped("plank", "hollow-body-hold", 45..60))
     }
 }

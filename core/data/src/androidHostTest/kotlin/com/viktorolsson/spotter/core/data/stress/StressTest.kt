@@ -84,6 +84,8 @@ private class Action(
     val weight: Int,
     /** Tables this action may delete rows from on purpose. */
     val deletes: Set<String> = emptySet(),
+    /** Whether it may drop sets that aren't ticked. */
+    val dropsOpenSets: Boolean = false,
     /** Runs on [StressPhone]; returns what it did, or null when it doesn't apply right now. */
     val run: suspend StressRun.(StressPhone) -> String?,
 )
@@ -157,19 +159,21 @@ private class StressRun(val seed: Long, private val steps: Int) {
             val did = chosen.run(this, phone)
             if (did != null) {
                 log += "${phone.name}: ${chosen.name} $did"
-                checkAfter(phone, chosen.name, chosen.deletes, before)
+                checkAfter(phone, chosen.name, chosen.deletes, before, chosen.dropsOpenSets)
                 return
             }
             chosen = pick()
         }
     }
 
-    private suspend fun checkAfter(phone: StressPhone, what: String, deletes: Set<String>, before: Map<RowKey, JsonObject>) {
+    private suspend fun checkAfter(phone: StressPhone, what: String, deletes: Set<String>, before: Map<RowKey, JsonObject>, dropsOpenSets: Boolean = false) {
         val after = phone.rows()
         (before.keys - after.keys).forEach { key ->
             when {
                 wiped || key.first in deletes -> deliberate += key
                 key in deliberate -> Unit
+                dropsOpenSets && key.first == "set_entry" && before.getValue(key)["completedAt"]?.jsonPrimitive?.contentOrNull == null ->
+                    deliberate += key
                 belongsToDeleted(key, before) -> deliberate += key
                 key.first == "body_weight_entry" && sameDayEntry(before.getValue(key), after) -> deliberate += key
                 else -> throw Violation("${phone.name}: $what lost ${key.first} ${key.second}, which nobody deleted")
@@ -399,7 +403,7 @@ private class StressRun(val seed: Long, private val steps: Int) {
                 phone.workouts.addExercises(session, ids)
                 "$ids to #$session"
             },
-            Action("swap exercise", 2) { phone ->
+            Action("swap exercise", 2, dropsOpenSets = true) { phone ->
                 val entry = someExercise(phone) ?: return@Action null
                 val to = exerciseIds(phone, 1).single()
                 val inPlan = random.nextBoolean()

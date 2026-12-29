@@ -11,6 +11,7 @@ import com.viktorolsson.spotter.core.model.Goal
 import com.viktorolsson.spotter.core.model.Plan
 import com.viktorolsson.spotter.core.model.PlanDay
 import com.viktorolsson.spotter.core.model.PlanExercise
+import com.viktorolsson.spotter.core.model.PreviousSet
 import com.viktorolsson.spotter.core.model.ProgressionReason
 import com.viktorolsson.spotter.core.model.ProgressionRule
 import com.viktorolsson.spotter.core.model.SessionExercise
@@ -58,6 +59,11 @@ class SteerSessionTest {
     fun tearDown() = db.close()
 
     private suspend fun start(steer: SessionSteer? = null) = workouts.startPlannedWorkout(plans.observeNextDay().first()!!.id, steer = steer)
+    private suspend fun finish(id: Long) {
+        session(id).exercises.flatMap { it.sets }.filterNot { it.isCompleted }.forEach { workouts.toggleSetCompleted(it.id) }
+        workouts.finishWorkout(id)
+        clock.advanceSeconds(86_400)
+    }
     private suspend fun session(id: Long): WorkoutSession = workouts.getSession(id)!!
     private suspend fun exercise(id: Long, exerciseId: String): SessionExercise = session(id).exercises.first { it.exercise.id == exerciseId }
     private fun SessionExercise.values() = sets.map { it.weightKg to it.reps }
@@ -199,6 +205,74 @@ class SteerSessionTest {
         assertEquals(ROW, workouts.steerPreviewForSession(id)!!.exercise.id)
         workouts.swapExercise(exercise(id, ROW).id, "seated-cable-row", replaceInPlan = false)
         assertEquals("pull-up", workouts.steerPreviewForSession(id)!!.exercise.id)
+    }
+
+    @Test
+    fun easierSetsAreNeverHeavierThanTheOnesJustDone() = runTest {
+        val id = start()
+        exercise(id, BENCH).sets[0].let { workouts.setSetWeight(it.id, 60.0); workouts.toggleSetCompleted(it.id) }
+
+        workouts.steerSession(id, SessionSteer.WEIGHT)
+        assertEquals(List(3) { 60.0 to 8 }, exercise(id, BENCH).values())
+        workouts.steerSession(id, SessionSteer.REPS)
+        assertEquals(listOf(60.0 to 8, 60.0 to 6, 60.0 to 6), exercise(id, BENCH).values())
+        workouts.steerSession(id, SessionSteer.AS_PLANNED)
+        assertEquals(listOf(60.0 to 8, 80.0 to 8, 80.0 to 8), exercise(id, BENCH).values())
+    }
+
+    /** The plan has no weight for pull-ups: what was typed stays, and what was lifted is what gets easier. */
+    @Test
+    fun aWeightYouPickedYourselfIsNotBlanked() = runTest {
+        val id = start()
+        exercise(id, "pull-up").sets.forEach { workouts.setSetWeight(it.id, 10.0) }
+        workouts.steerSession(id, SessionSteer.SETS)
+        assertEquals(List(2) { 10.0 to 8 }, exercise(id, "pull-up").values())
+        workouts.steerSession(id, SessionSteer.AS_PLANNED)
+        assertEquals(List(3) { 10.0 to 8 }, exercise(id, "pull-up").values())
+
+        workouts.toggleSetCompleted(exercise(id, "pull-up").sets[0].id)
+        workouts.steerSession(id, SessionSteer.WEIGHT)
+        assertEquals(listOf(10.0 to 8, 7.5 to 8, 7.5 to 8), exercise(id, "pull-up").values())
+        workouts.steerSession(id, SessionSteer.REPS)
+        assertEquals(listOf(10.0 to 8, 10.0 to 6, 10.0 to 6), exercise(id, "pull-up").values())
+    }
+
+    @Test
+    fun aLiftDoneInFullBeforeTheChoiceStillProgresses() = runTest {
+        val id = start()
+        exercise(id, BENCH).sets.forEach { workouts.toggleSetCompleted(it.id) }
+        workouts.steerSession(id, SessionSteer.SETS)
+        finish(id)
+
+        val next = start()
+        assertEquals(List(3) { 80.0 to 9 }, exercise(next, BENCH).values())
+        assertEquals(List(3) { 60.0 to 8 }, exercise(next, ROW).values()) // eased, so it doesn't count
+    }
+
+    @Test
+    fun repeatingOrAddingSkipsALighterSession() = runTest {
+        val normal = start()
+        finish(normal)
+        finish(start(SessionSteer.WEIGHT_AND_SETS))
+
+        val repeat = workouts.repeatWorkout(normal)
+        assertEquals(List(3) { 80.0 to 8 }, exercise(repeat, BENCH).values())
+        assertEquals(List(3) { PreviousSet(80.0, 8) }, workouts.previousSetsFor(setOf(BENCH)).getValue(BENCH))
+    }
+
+    @Test
+    fun swappingBackKeepsTheWorkoutEasier() = runTest {
+        val id = start(SessionSteer.WEIGHT_AND_SETS)
+        val easier = exercise(id, BENCH).values()
+        workouts.swapExercise(exercise(id, BENCH).id, "dumbbell-bench-press", replaceInPlan = false)
+        workouts.swapExercise(exercise(id, "dumbbell-bench-press").id, BENCH, replaceInPlan = false)
+        assertEquals(easier, exercise(id, BENCH).values())
+    }
+
+    @Test
+    fun aLiftOnlyDoneLighterStartsFromThat() = runTest {
+        finish(start(SessionSteer.WEIGHT_AND_SETS))
+        assertEquals(List(2) { PreviousSet(70.0, 8) }, workouts.previousSetsFor(setOf(BENCH)).getValue(BENCH))
     }
 
     @Test

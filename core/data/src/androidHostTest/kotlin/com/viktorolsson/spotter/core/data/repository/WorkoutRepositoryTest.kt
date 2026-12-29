@@ -179,7 +179,7 @@ class WorkoutRepositoryTest {
         assertEquals(listOf("barbell-bench-press"), finished.exercises.map { it.exercise.id })
         assertEquals(2, finished.exercises.single().sets.size)
 
-        assertEquals(listOf(PreviousSet(80.0, 8), PreviousSet(82.5, 6)), repo.getPreviousSets("barbell-bench-press"))
+        assertEquals(listOf(PreviousSet(80.0, 8), PreviousSet(82.5, 6)), repo.previousSetsFor(setOf("barbell-bench-press")).getValue("barbell-bench-press"))
 
         // The next workout pre-fills bench from last time.
         clock.advanceSeconds(86_400)

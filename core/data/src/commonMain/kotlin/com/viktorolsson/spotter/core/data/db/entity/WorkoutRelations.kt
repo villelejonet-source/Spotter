@@ -56,12 +56,12 @@ data class ExerciseHistorySet(
     val startedAt: kotlin.time.Instant,
 )
 
-/** An exercise in a finished session, with whether that was a deload and its check-ins. */
+/** An exercise in a finished session, with whether it was done lighter and the session's check-ins. */
 data class ExerciseSessionRef(
     val exerciseId: String,
     val sessionExerciseId: Long,
     val sessionId: Long,
-    val isDeload: Boolean,
+    val lighter: Boolean,
     val readiness: Int?,
     val feel: Int?,
     /** What its place in the plan asks for now; null when it wasn't planned, or the plan row is gone. */

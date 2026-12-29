@@ -24,6 +24,7 @@ import com.viktorolsson.spotter.core.engine.RecommendationEngine
 import com.viktorolsson.spotter.core.engine.StalledLift
 import com.viktorolsson.spotter.core.engine.TriedFix
 import com.viktorolsson.spotter.core.engine.WeightConversion
+import com.viktorolsson.spotter.core.engine.swappedFor
 import com.viktorolsson.spotter.core.model.LOW_CHECK_IN
 import com.viktorolsson.spotter.core.model.Equipment
 import com.viktorolsson.spotter.core.model.ProgressionRule
@@ -254,10 +255,10 @@ class RecommendationRepository(
                 planDao.setRepRange(action.planExerciseId, action.sets, action.repMin, action.repMax)
             is RecommendationAction.SwapVariation -> {
                 val from = exerciseDao.getById(action.fromExerciseId)?.toModel()
-                val to = exerciseDao.getById(action.toExerciseId)?.toModel()
+                val to = exerciseDao.getById(action.toExerciseId)?.toModel() ?: return
                 val lastKg = workoutDao.getRecentWorkingSets(action.fromExerciseId, sessions = 1).mapNotNull { it.set.weightKg }.maxOrNull()
-                val start = if (from != null && to != null && lastKg != null) WeightConversion.convert(from, lastKg, to, unit) else null
-                planDao.replaceExercise(action.planExerciseId, action.toExerciseId, start)
+                val start = if (from != null && lastKg != null) WeightConversion.convert(from, lastKg, to, unit) else null
+                planDao.getExercise(action.planExerciseId)?.let { planDao.replaceExercise(it.toModel().swappedFor(to, start, unit)) }
             }
             is RecommendationAction.Deload ->
                 preferences.setDeloadUntil(clock.todayIn(TimeZone.currentSystemDefault()).plus(action.days - 1L, DateTimeUnit.DAY))

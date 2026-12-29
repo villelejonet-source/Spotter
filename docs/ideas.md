@@ -22,6 +22,12 @@ and delete it here in the same pull request.
 
 ## Ideas
 
+### History
+- **Label "lighter" per exercise in history**: a lift done in full before the rest of the workout
+  was made easier counts as progress, but its history in the app and on the website still marks it
+  lighter and leaves it out of the trend. Do both sides together: `v_set_history` needs the rule
+  `LIGHTER` in `WorkoutDao.kt` has (a new migration).
+
 ### Plans
 - **Build and edit plans in the app**: today plans are built and edited on the website only;
   the app generates one from the questionnaire or a program card. In the app, also: make a plan

@@ -31,11 +31,13 @@ data class SyncCursor(
     val restoring: Boolean = false,
     /** That restore hasn't cleared this phone's own data yet. Once it has, what's here is kept. */
     val wipePending: Boolean = false,
+    /** When the server last lost or rolled back rows, as of the last sync ([SyncRemote.checkIn]); null if never. */
+    val restoredAt: String? = null,
 )
 
 class SyncCursorStore(private val dataStore: DataStore<Preferences>) {
     val cursor: Flow<SyncCursor> = dataStore.data.map { p ->
-        SyncCursor(p[USER], p[PULLED], p[PUSHED] ?: 0, p[LAST] ?: 0, p[CATALOG] ?: 0, p[RESTORING] ?: false, p[WIPE_PENDING] ?: false)
+        SyncCursor(p[USER], p[PULLED], p[PUSHED] ?: 0, p[LAST] ?: 0, p[CATALOG] ?: 0, p[RESTORING] ?: false, p[WIPE_PENDING] ?: false, p[RESTORED_AT])
     }
 
     suspend fun get(): SyncCursor = cursor.first()
@@ -49,6 +51,7 @@ class SyncCursorStore(private val dataStore: DataStore<Preferences>) {
             p[CATALOG] = cursor.pulledWithCatalog
             p[RESTORING] = cursor.restoring
             p[WIPE_PENDING] = cursor.wipePending
+            cursor.restoredAt?.let { p[RESTORED_AT] = it } ?: p.remove(RESTORED_AT)
         }
     }
 
@@ -62,6 +65,7 @@ class SyncCursorStore(private val dataStore: DataStore<Preferences>) {
         val CATALOG = intPreferencesKey("sync_pulled_with_catalog")
         val RESTORING = booleanPreferencesKey("sync_restoring")
         val WIPE_PENDING = booleanPreferencesKey("sync_wipe_pending")
+        val RESTORED_AT = stringPreferencesKey("sync_restored_at")
     }
 }
 
@@ -174,24 +178,32 @@ class SyncEngine(
         // Rows stamped a little ahead of the clock (the update trigger adds 1 ms to a row
         // changed twice in one millisecond) are behind the cursor too, so they aren't new next time.
         val pushedUpTo = maxOf(pushStartedAt, changes.maxOfOrNull { it.updatedAt } ?: 0)
-        cursors.save(SyncCursor(userId, newPulledUpTo, pushedUpTo, clock.now().toEpochMilliseconds(), catalog))
-        checkIn()
+        val synced = SyncCursor(userId, newPulledUpTo, pushedUpTo, clock.now().toEpochMilliseconds(), catalog, restoredAt = cursor.restoredAt)
+        cursors.save(synced)
+        val restoredAt = checkIn()
+        if (restoredAt != null && restoredAt != synced.restoredAt) {
+            if (firstSync) {
+                cursors.save(synced.copy(restoredAt = restoredAt))
+            } else {
+                // The server lost rows this phone had already sent: compare everything again.
+                cursors.save(synced.copy(pulledUpTo = null, pushedUpTo = 0, restoredAt = restoredAt))
+                return sync(userId)
+            }
+        }
         return SyncOutcome.Done(pulled = pulled, pushed = changes.count { it.updatedAt > cursor.pushedUpTo })
     }
 
     /**
-     * Tells the server which versions this install runs. Best effort: the sync already
-     * succeeded, so a failure here (offline, a server without `check_in_device`) is dropped
-     * and the next sync tries again.
+     * Tells the server which versions this install runs, and asks when it last lost rows. Best
+     * effort: the sync already succeeded, so a failure here (offline, a server without
+     * `check_in_device`) is dropped and the next sync tries again.
      */
-    private suspend fun checkIn() {
-        try {
-            device()?.let { remote.checkIn(it) }
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            // Dropped on purpose, see above.
-        }
+    private suspend fun checkIn(): String? = try {
+        device()?.let { remote.checkIn(it) }
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        null // Dropped on purpose, see above.
     }
 
     /** Re-reads a couple of minutes back, so rows committed slightly out of order aren't missed. */

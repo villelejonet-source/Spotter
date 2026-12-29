@@ -30,7 +30,8 @@ Arguments: $ARGUMENTS
 6. **The server must be ready first.** Every migration the app relies on must already be in
    production. Check read-only with `supabase migration list --project-ref gaherwthntdonrsuowbh`
    (local and remote columns must match). A missing one stops the release. Applying it is a
-   separate step that needs the user's OK.
+   separate step that needs the user's OK, and a copy of production first
+   (`docs/platform/infrastructure.md`, "Backups").
 7. **Weekly quests start date.** The first release with quests must ship on or before the
    week `GamificationRules.QUESTS_FROM` (and `RULES.questsFrom` on the website) names, a
    Monday. If it ships later, move both to the release week's Monday, together with the

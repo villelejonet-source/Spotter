@@ -59,6 +59,10 @@ class FakeRemote : SyncRemote {
     var signedIn = "user-1"
     val checkIns = mutableListOf<Pair<String, DeviceCheckIn>>()
     var checkInFails = false
+    var restoredAt: String? = null
+
+    /** The server's rows are lost, but not its accounts: a bad migration, or an old copy put back. */
+    fun loseRows() = rows.clear()
 
     /** What [userId]'s backup holds now, deletion markers left out: what the website reads. */
     fun live(userId: String): List<RemoteRow> = rows.filterKeys { it.first == userId }.values.filter { it.deletedAt == null }
@@ -115,9 +119,10 @@ class FakeRemote : SyncRemote {
         }
     }
 
-    override suspend fun checkIn(device: DeviceCheckIn) {
+    override suspend fun checkIn(device: DeviceCheckIn): String? {
         if (checkInFails) throw java.io.IOException("check_in_device unavailable")
         checkIns += signedIn to device
+        return restoredAt
     }
 }
 
@@ -546,6 +551,33 @@ class SyncEngineTest {
         b.sync()
         assertEquals(1, b.sessions().size)
         assertEquals(SyncCursor(USER), b.cursors.get().copy(pulledUpTo = null, pushedUpTo = 0, lastSyncedAt = 0, pulledWithCatalog = 0))
+    }
+
+    @Test
+    fun rowsTheServerLostAreSentAgainOnce() = runTest {
+        // A minute ahead, so the workout is older than the last seconds every sync sends again.
+        val a = device(engineClock = MutableClock(Clock.System.now() + 60.seconds))
+        a.logWorkout()
+        a.sync()
+        val backedUp = remote.live(USER).map { it.syncId }.toSet()
+
+        remote.loseRows()
+        remote.restoredAt = "2026-12-29T10:00:00+00:00"
+        a.sync()
+        assertEquals(backedUp, remote.live(USER).map { it.syncId }.toSet())
+        assertEquals(1, a.sessions().size)
+
+        assertEquals(0, (a.sync() as SyncOutcome.Done).pushed)
+    }
+
+    /** The first sync sent and fetched everything anyway. */
+    @Test
+    fun aPhoneThatSignsInAfterARestoreSyncsOnce() = runTest {
+        remote.restoredAt = "2026-12-29T10:00:00+00:00"
+        val a = device()
+        a.logWorkout()
+        a.sync()
+        assertEquals(1, remote.checkIns.size)
     }
 
     @Test

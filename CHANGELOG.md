@@ -9,6 +9,7 @@ into the new version's entry and writes the store notes from it. Versions are th
 ## Unreleased
 
 ### Fixed
+- If the online backup ever loses workouts, the app notices on its next sync and sends them again.
 - The first time you do a lift the plan has no weight for, the weight you type on one set now
   fills in on the sets after it. Before, you had to type it on every set. A warm-up's weight stays
   on the warm-up.
@@ -21,6 +22,8 @@ into the new version's entry and writes the store notes from it. Versions are th
   deleted when the restore carried on.
 
 ### Website
+- Today, History and Levels are quick to open right after your first backup. With many workouts
+  they could take minutes or fail for a moment.
 - Signing out of the website no longer signs you out of the app, which stopped its backup.
 - Changing your password no longer says "Password saved" when it is still waiting for the code
   we emailed you.

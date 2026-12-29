@@ -9,7 +9,7 @@ export class StaleWriteError extends Error {}
 
 export const STALE_WRITE_MESSAGE = "Your phone changed this since you opened it. Reload to see the latest.";
 export const SAVE_FAILED_MESSAGE = "Couldn't save. Try again.";
-export const STORAGE_FULL_MESSAGE = "This account has reached its limit of synced rows.";
+export const STORAGE_FULL_MESSAGE = "This account has reached its storage limit.";
 
 /**
  * Writes rows through push_rows (last-write-wins, own rows only) and refreshes every page.
@@ -24,7 +24,7 @@ export async function push(rows: SyncRowInput[]): Promise<void> {
   const { data, error } = await supabase.rpc("push_rows", { rows: orderForPush(rows) });
   if (error) {
     console.error("push_rows failed", error.code, error.message);
-    // push_rows raises 54000 (program_limit_exceeded) at the per-account row cap.
+    // push_rows raises 54000 (program_limit_exceeded) at an account's row or size limit.
     throw new Error(error.code === "54000" ? STORAGE_FULL_MESSAGE : SAVE_FAILED_MESSAGE);
   }
   revalidatePath("/", "layout");

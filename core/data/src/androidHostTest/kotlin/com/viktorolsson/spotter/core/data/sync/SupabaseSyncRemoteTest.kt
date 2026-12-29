@@ -22,12 +22,13 @@ class SupabaseSyncRemoteTest {
     private val requests = mutableListOf<Url>()
     private val bodies = mutableListOf<String>()
 
+    private var response = "[]"
     private val remote = SupabaseSyncRemote {
         createSupabaseClient("https://example.supabase.co", "publishable-key") {
             httpEngine = MockEngine { request ->
                 requests += request.url
                 bodies += (request.body as? TextContent)?.text.orEmpty()
-                respond("[]", headers = headersOf(HttpHeaders.ContentType, ContentType.Application.Json.toString()))
+                respond(response, headers = headersOf(HttpHeaders.ContentType, ContentType.Application.Json.toString()))
             }
             install(Postgrest)
         }
@@ -64,6 +65,17 @@ class SupabaseSyncRemoteTest {
         assertEquals(DEVICE, body["device_id"]!!.jsonPrimitive.content)
         assertEquals(7, body["version_code"]!!.jsonPrimitive.int)
         assertEquals(8, body["schema_version"]!!.jsonPrimitive.int)
+    }
+
+    /** Null before any restore, and nothing at all from a server that doesn't report them yet. */
+    @Test
+    fun checkInReadsWhenTheServersRowsWereRestored() = runTest {
+        val checkIn = DeviceCheckIn(deviceId = DEVICE, versionCode = 7, schemaVersion = 8)
+        val expected = mapOf("\"2026-12-29T10:00:00+00:00\"" to "2026-12-29T10:00:00+00:00", "null" to null, "" to null)
+        expected.forEach { (body, restoredAt) ->
+            response = body
+            assertEquals(restoredAt, remote.checkIn(checkIn))
+        }
     }
 
     private companion object {

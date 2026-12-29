@@ -139,8 +139,9 @@ class SyncEngineTest {
         val checkIn = DeviceCheckIn("install-$userId", versionCode = 7, schemaVersion = 8)
         /** The exercise catalog this install has applied (ExerciseSeeder). */
         var catalogVersion = 1
+        val cursors = SyncCursorStore(prefsStore())
         val engine = SyncEngine(
-            LocalSyncStore(db), remote, SyncCursorStore(prefsStore()), engineClock, catalogVersion = { catalogVersion }, pageSize = pageSize,
+            LocalSyncStore(db), remote, cursors, engineClock, catalogVersion = { catalogVersion }, pageSize = pageSize,
         ) { checkIn }
 
         suspend fun seed() = db.exerciseDao().upsertAll(
@@ -509,6 +510,42 @@ class SyncEngineTest {
         assertEquals(SyncOutcome.Done::class, b.sync()::class)
         assertEquals(12, b.bodyWeight.observeTrend().first().size)
         assertEquals(1, b.sessions().size)
+    }
+
+    /** The wipe belongs to the start of a restore: what's logged before it finishes is kept and backed up. */
+    @Test
+    fun aWorkoutLoggedDuringAnInterruptedRestoreIsKept() = runTest {
+        val a = device()
+        a.planFor(profile)
+        a.logWorkout()
+        a.sync()
+
+        val b = device(pageSize = 5)
+        remote.failFromPage = 1
+        assertTrue(runCatching { b.sync(FirstSyncChoice.USE_BACKUP) }.isFailure)
+        b.logWorkout()
+        remote.failFromPage = null
+
+        b.sync()
+        assertEquals(2, b.sessions().size)
+        a.sync()
+        assertEquals(2, a.sessions().size)
+    }
+
+    /** The app was closed after the restore was noted but before the phone's own data was cleared. */
+    @Test
+    fun aRestoreClosedBeforeItsWipeStillReplacesThePhonesData() = runTest {
+        val a = device()
+        a.logWorkout()
+        a.sync()
+
+        val b = device()
+        b.logWorkout()
+        b.logWorkout()
+        b.cursors.save(SyncCursor(USER, restoring = true, wipePending = true))
+        b.sync()
+        assertEquals(1, b.sessions().size)
+        assertEquals(SyncCursor(USER), b.cursors.get().copy(pulledUpTo = null, pushedUpTo = 0, lastSyncedAt = 0, pulledWithCatalog = 0))
     }
 
     @Test

@@ -27,13 +27,15 @@ data class SyncCursor(
     val lastSyncedAt: Long = 0,
     /** The exercise catalog version the last pull was stored with. */
     val pulledWithCatalog: Int = 0,
-    /** A restore wiped this phone's data and hasn't finished yet: the next sync carries on with it. */
+    /** A restore has started and hasn't finished yet: the next sync carries on with it. */
     val restoring: Boolean = false,
+    /** That restore hasn't cleared this phone's own data yet. Once it has, what's here is kept. */
+    val wipePending: Boolean = false,
 )
 
 class SyncCursorStore(private val dataStore: DataStore<Preferences>) {
     val cursor: Flow<SyncCursor> = dataStore.data.map { p ->
-        SyncCursor(p[USER], p[PULLED], p[PUSHED] ?: 0, p[LAST] ?: 0, p[CATALOG] ?: 0, p[RESTORING] ?: false)
+        SyncCursor(p[USER], p[PULLED], p[PUSHED] ?: 0, p[LAST] ?: 0, p[CATALOG] ?: 0, p[RESTORING] ?: false, p[WIPE_PENDING] ?: false)
     }
 
     suspend fun get(): SyncCursor = cursor.first()
@@ -46,6 +48,7 @@ class SyncCursorStore(private val dataStore: DataStore<Preferences>) {
             p[LAST] = cursor.lastSyncedAt
             p[CATALOG] = cursor.pulledWithCatalog
             p[RESTORING] = cursor.restoring
+            p[WIPE_PENDING] = cursor.wipePending
         }
     }
 
@@ -58,6 +61,7 @@ class SyncCursorStore(private val dataStore: DataStore<Preferences>) {
         val LAST = longPreferencesKey("sync_last_synced_at")
         val CATALOG = intPreferencesKey("sync_pulled_with_catalog")
         val RESTORING = booleanPreferencesKey("sync_restoring")
+        val WIPE_PENDING = booleanPreferencesKey("sync_wipe_pending")
     }
 }
 
@@ -96,7 +100,7 @@ class SyncEngine(
      */
     suspend fun sync(userId: String, requested: FirstSyncChoice? = null, fromLink: Boolean = false): SyncOutcome {
         var cursor = cursors.get().takeIf { it.userId == userId } ?: SyncCursor(userId = userId)
-        // A restore that stopped partway carries on: what's here came from the backup itself.
+        // A restore that stopped partway carries on without asking again.
         val choice = if (cursor.restoring) FirstSyncChoice.USE_BACKUP else requested
         val firstSync = cursor.lastSyncedAt == 0L
         // A pulled row using an exercise this phone's catalog didn't have yet was skipped
@@ -109,14 +113,17 @@ class SyncEngine(
             val backupExists = remote.hasRows(userId)
             val phoneHasData = store.hasLocalData()
             when {
+                // Carrying on: what's here came from the backup, or was logged since.
+                cursor.restoring && !cursor.wipePending -> Unit
                 backupExists && phoneHasData && choice == null -> return SyncOutcome.NeedsChoice(fromLink = false)
                 !backupExists && phoneHasData && fromLink && choice == null -> return SyncOutcome.NeedsChoice(fromLink = true)
                 // Restore: drop this phone's own data first (often just a fresh onboarding plan).
                 backupExists && (!phoneHasData || choice == FirstSyncChoice.USE_BACKUP) -> {
                     // Marked before the wipe, so nothing watching the data (HealthRepository)
                     // takes the emptied tables for the person deleting everything.
-                    cursors.save(cursor.copy(restoring = true))
+                    cursors.save(cursor.copy(restoring = true, wipePending = true))
                     store.wipe()
+                    cursors.save(cursor.copy(restoring = true, wipePending = false))
                 }
             }
             // Everything local counts as unpushed the first time.

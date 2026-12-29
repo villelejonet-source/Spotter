@@ -1,6 +1,5 @@
 import Markdown, { type Components } from "react-markdown";
-// Relative, not "@/data/…": vitest has no path aliases configured (see middleware.test.ts).
-import policy from "../data/privacy-policy.json";
+import policy from "@/data/privacy-policy.json";
 
 // The policy's markdown in the site's type: the same sizes and colours as a page and its cards.
 const components: Components = {

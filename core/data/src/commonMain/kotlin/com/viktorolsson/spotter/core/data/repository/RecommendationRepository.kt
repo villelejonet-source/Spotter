@@ -275,9 +275,9 @@ class RecommendationRepository(
             }
         }
         val historyByExercise = slots.map { it.exercise.id }.distinct().associateWith { exerciseId ->
-            workoutDao.getExposureSets(exerciseId).groupBy { it.sessionId }.values.mapNotNull { sets ->
+            workoutDao.getExposureSets(exerciseId).groupBy { it.sessionId to it.planExerciseId }.values.mapNotNull { sets ->
                 val lifts = sets.mapNotNull { it.set.toLift() }
-                if (lifts.isEmpty()) null else ExerciseExposure(sets.first().startedAt.toLocalDateTime(zone).date, lifts)
+                if (lifts.isEmpty()) null else ExerciseExposure(sets.first().startedAt.toLocalDateTime(zone).date, lifts, sets.first().planExerciseId)
             }
         }
         val prefs = preferences.preferences.first()

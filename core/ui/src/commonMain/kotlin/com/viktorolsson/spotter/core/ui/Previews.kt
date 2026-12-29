@@ -68,7 +68,7 @@ object PreviewData {
             set(id * 10 + 4, 3, 80.0, 10, completed = completedWorking >= 2, rir = 1),
             set(id * 10 + 5, 4, 80.0, if (completedWorking >= 3) 9 else null, completed = completedWorking >= 3),
         ),
-        target = PlanTarget(3, 6, 12, 1),
+        target = PlanTarget(3, 6, 12, 1, ProgressionRule.DOUBLE_PROGRESSION),
         progressionReason = reason,
     )
 
@@ -80,7 +80,7 @@ object PreviewData {
         restSeconds = 90,
         notes = "Keep the elbows tucked.",
         sets = listOf(set(id * 10 + 1, 0, 60.0, 8, completed = true), set(id * 10 + 2, 1, 60.0, 8), set(id * 10 + 3, 2, 60.0, null)),
-        target = PlanTarget(3, 8, 12, 2),
+        target = PlanTarget(3, 8, 12, 2, ProgressionRule.DOUBLE_PROGRESSION),
         progressionReason = ProgressionReason.INCREASE_WEIGHT,
     )
 
@@ -92,7 +92,7 @@ object PreviewData {
         restSeconds = 60,
         notes = null,
         sets = listOf(set(id * 10 + 1, 0, null, 45, completed = true), set(id * 10 + 2, 1, null, 45)),
-        target = PlanTarget(2, 30, 60, null),
+        target = PlanTarget(2, 30, 60, null, ProgressionRule.DOUBLE_PROGRESSION),
         progressionReason = ProgressionReason.ADD_REPS,
     )
 

@@ -19,17 +19,19 @@ export function NewPasswordForm({ submitLabel, onDone }: { submitLabel: string; 
     e.preventDefault();
     const problem = passwordProblem(password, confirm);
     if (problem) return setError(problem);
+    let codeSent = false;
     const ok = await run(async () => {
       const { error } = await supabase.auth.updateUser(nonce ? { password, nonce: nonce.replace(/\D/g, "") } : { password });
       if (error?.code === "reauthentication_needed") {
         const { error: sendError } = await supabase.auth.reauthenticate();
         if (sendError) return authErrorMessage(sendError);
         setNonce("");
+        codeSent = true;
         return null;
       }
       return error ? authErrorMessage(error) : null;
     });
-    if (!ok || nonce === "") return; // a code was just requested: wait for it
+    if (!ok || codeSent) return;
     setPassword("");
     setConfirm("");
     setNonce(null);

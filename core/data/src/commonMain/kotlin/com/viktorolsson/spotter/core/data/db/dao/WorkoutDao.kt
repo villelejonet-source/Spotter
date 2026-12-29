@@ -144,15 +144,17 @@ interface WorkoutDao {
 
     // --- Batched history for a set of exercises (one or two queries, not one per exercise) ---
 
-    /** Each finished session that included one of [exerciseIds], newest first. */
+    /** Each time one of [exerciseIds] was done in a finished session, newest session first. */
     @Query(
         """
-        SELECT DISTINCT sx.exerciseId AS exerciseId, ws.id AS sessionId, ws.startedAt AS startedAt, ws.isDeload AS isDeload,
-            ws.readiness AS readiness, ws.feel AS feel
+        SELECT sx.exerciseId AS exerciseId, sx.id AS sessionExerciseId, ws.id AS sessionId, ws.isDeload AS isDeload,
+            ws.readiness AS readiness, ws.feel AS feel, pe.sets, pe.repMin, pe.repMax, pe.targetRir, pe.progressionRule,
+            pe.trainingMaxKg
         FROM workout_session ws
         JOIN session_exercise sx ON sx.sessionId = ws.id
+        LEFT JOIN plan_exercise pe ON sx.planExerciseId = pe.id
         WHERE sx.exerciseId IN (:exerciseIds) AND ws.endedAt IS NOT NULL
-        ORDER BY ws.startedAt DESC
+        ORDER BY ws.startedAt DESC, sx.position
         """,
     )
     suspend fun getExerciseSessionRefs(exerciseIds: List<String>): List<ExerciseSessionRef>
@@ -206,7 +208,7 @@ interface WorkoutDao {
     /** All completed sets of [exerciseId] from finished sessions, oldest first. */
     @Query(
         """
-        SELECT se.*, sx.sessionId AS sessionId, ws.startedAt AS startedAt,
+        SELECT se.*, sx.sessionId AS sessionId, sx.planExerciseId AS planExerciseId, ws.startedAt AS startedAt,
             ws.isDeload AS isDeload, ws.readiness AS readiness, ws.feel AS feel FROM set_entry se
         JOIN session_exercise sx ON se.sessionExerciseId = sx.id
         JOIN workout_session ws ON sx.sessionId = ws.id
@@ -247,7 +249,7 @@ interface WorkoutDao {
      */
     @Query(
         """
-        SELECT se.*, sx.sessionId AS sessionId, ws.startedAt AS startedAt,
+        SELECT se.*, sx.sessionId AS sessionId, sx.planExerciseId AS planExerciseId, ws.startedAt AS startedAt,
             ws.isDeload AS isDeload, ws.readiness AS readiness, ws.feel AS feel FROM set_entry se
         JOIN session_exercise sx ON se.sessionExerciseId = sx.id
         JOIN workout_session ws ON sx.sessionId = ws.id

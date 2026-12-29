@@ -8,7 +8,22 @@ into the new version's entry and writes the store notes from it. Versions are th
 
 ## Unreleased
 
+### Fixed
+- The first time you do a lift the plan has no weight for, the weight you type on one set now
+  fills in on the sets after it. Before, you had to type it on every set. A warm-up's weight stays
+  on the warm-up.
+- A lift you do on two days with different sets and reps (a heavy and a light day) now progresses
+  on each. Before, each day was judged by the other day's targets, so it could stand still or drop.
+- Going up in weight for fewer reps, as the plan asks, no longer counts as a stall or a drop. It
+  could suggest a lighter week or changes to a lift that was going well, and show a minus under
+  "Main lifts". Bodyweight exercises at the top of their reps no longer count as stalled either.
+- A workout logged while restoring a backup was interrupted is kept and backed up. Before, it was
+  deleted when the restore carried on.
+
 ### Website
+- Signing out of the website no longer signs you out of the app, which stopped its backup.
+- Changing your password no longer says "Password saved" when it is still waiting for the code
+  we emailed you.
 - Levels: this week's quests on Today and on the Levels page, lift mastery on the Levels page,
   and your year in review (Today links to it from December 1 to January 15).
 - Profile has a "Show levels and badges" switch, the same one as in the app; turned off, the

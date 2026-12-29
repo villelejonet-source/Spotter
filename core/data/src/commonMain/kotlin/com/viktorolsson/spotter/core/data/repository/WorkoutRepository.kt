@@ -17,6 +17,7 @@ import com.viktorolsson.spotter.core.data.db.entity.SessionExerciseWithSets
 import com.viktorolsson.spotter.core.data.db.entity.SetEntryEntity
 import com.viktorolsson.spotter.core.data.db.entity.WorkoutSessionEntity
 import com.viktorolsson.spotter.core.data.db.toModel
+import com.viktorolsson.spotter.core.data.db.toTarget
 import com.viktorolsson.spotter.core.data.db.toPrevious
 import com.viktorolsson.spotter.core.data.db.withTransaction
 import com.viktorolsson.spotter.core.engine.Deload
@@ -203,14 +204,14 @@ class WorkoutRepository(
     private suspend fun plannedTargets(planned: List<PlanExerciseWithExercise>, unit: WeightUnit): List<PlannedTargets> {
         // Two queries for the whole day, instead of one history read per exercise. Four sessions,
         // so two normal ones are left when the newest were rough days.
-        val histories = recentHistoryFor(planned.map { it.planExercise.exerciseId }, sessions = 4)
+        val histories = recentHistoryFor(planned.map { it.planExercise }, sessions = 4)
         return planned.map { (pe, entity) ->
             val exercise = entity.toModel()
             val trainingMax = pe.trainingMaxKg
             if (trainingMax != null) {
                 return@map PlannedTargets(pe, exercise, reason = null, pe.cycleWeek, FiveThreeOne.targets(trainingMax, pe.cycleWeek, exercise, unit))
             }
-            val history = histories[pe.exerciseId].orEmpty()
+            val history = histories.getValue(pe.id)
             val target = Progression.next(
                 ProgressionInput(
                     exercise = exercise,
@@ -256,28 +257,29 @@ class WorkoutRepository(
             .map { sets -> sets.mapNotNull { it.set.toLift() } }
             .filter { it.isNotEmpty() }
 
-    /**
-     * [recentHistory] for several exercises in two queries: the working sets of each
-     * exercise's last [sessions] finished non-deload sessions, most recent session first.
-     */
     /** One past session of an exercise: its working sets, and whether it was a rough day. */
     private data class PastSession(val sets: List<LoggedSet>, val roughDay: Boolean)
 
-    /** The last [sessions] non-deload sessions of each exercise, newest first; empty ones left out. */
-    private suspend fun recentHistoryFor(exerciseIds: Collection<String>, sessions: Int): Map<String, List<PastSession>> {
-        val ids = exerciseIds.distinct()
-        if (ids.isEmpty()) return emptyMap()
-        val wanted = dao.getExerciseSessionRefs(ids).filter { !it.isDeload }
-            .groupBy { it.exerciseId }
-            .mapValues { (_, refs) -> refs.take(sessions) }
-        val sessionIds = wanted.values.flatten().map { it.sessionId }.distinct()
-        if (sessionIds.isEmpty()) return emptyMap()
-        val sets = dao.getCompletedSets(sessionIds, ids).filter { it.set.setType != SetType.WARMUP }
-            .groupBy { it.exerciseId to it.sessionId }
-        return wanted.mapValues { (exerciseId, refs) ->
-            refs.mapNotNull { ref ->
-                val lifts = sets[exerciseId to ref.sessionId].orEmpty().mapNotNull { it.set.toLift() }
-                if (lifts.isEmpty()) null else PastSession(lifts, isRoughDay(ref.isDeload, ref.readiness, ref.feel))
+    /**
+     * The last [sessions] non-deload sessions behind each of [planned]'s targets, by its id, newest
+     * first; empty ones left out. A heavy and a light day of one lift are judged apart: only work
+     * done to the same targets counts, or all of the lift's work when there is none yet.
+     */
+    private suspend fun recentHistoryFor(planned: List<PlanExerciseEntity>, sessions: Int): Map<Long, List<PastSession>> {
+        val ids = planned.map { it.exerciseId }.distinct()
+        val refs = dao.getExerciseSessionRefs(ids).filter { !it.isDeload }.groupBy { it.exerciseId }
+        val wanted = planned.associate { pe ->
+            val all = refs[pe.exerciseId].orEmpty()
+            val sameTargets = all.filter { it.target == pe.toTarget() }
+            pe.id to sameTargets.ifEmpty { all }.groupBy { it.sessionId }.values.take(sessions)
+        }
+        val sessionIds = wanted.values.flatten().map { it.first().sessionId }.distinct()
+        val sets = dao.getCompletedSets(sessionIds, ids).filter { it.set.setType != SetType.WARMUP }.groupBy { it.set.sessionExerciseId }
+        return wanted.mapValues { (_, past) ->
+            past.mapNotNull { entries ->
+                val lifts = entries.flatMap { sets[it.sessionExerciseId].orEmpty() }.mapNotNull { it.set.toLift() }
+                val session = entries.first()
+                if (lifts.isEmpty()) null else PastSession(lifts, isRoughDay(session.isDeload, session.readiness, session.feel))
             }
         }
     }
@@ -515,8 +517,9 @@ class WorkoutRepository(
     }
 
     /**
-     * Ticks a set off (or un-ticks it). When ticking, later untouched sets of the
-     * same exercise inherit its weight and reps, so the next set is usually one tap.
+     * Ticks a set off (or un-ticks it). When ticking, later sets of the same exercise
+     * inherit the weight or reps they lack, so the next set is usually one tap. Warm-ups
+     * and working sets don't inherit from each other.
      * Returns true if the set is now completed.
      */
     suspend fun toggleSetCompleted(setId: Long): Boolean = db.withTransaction {
@@ -527,8 +530,8 @@ class WorkoutRepository(
         }
         val completed = set.copy(completedAt = clock.now())
         val following = dao.getSets(set.sessionExerciseId)
-            .filter { it.position > set.position && it.completedAt == null && it.weightKg == null && it.reps == null }
-            .map { it.copy(weightKg = set.weightKg, reps = set.reps) }
+            .filter { it.position > set.position && it.completedAt == null && (it.setType == SetType.WARMUP) == (set.setType == SetType.WARMUP) }
+            .mapNotNull { later -> later.copy(weightKg = later.weightKg ?: set.weightKg, reps = later.reps ?: set.reps).takeIf { it != later } }
         dao.updateSets(listOf(completed) + following)
         true
     }

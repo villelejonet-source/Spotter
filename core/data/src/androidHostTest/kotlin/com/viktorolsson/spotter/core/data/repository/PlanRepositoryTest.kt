@@ -16,8 +16,13 @@ import com.viktorolsson.spotter.core.model.Equipment
 import com.viktorolsson.spotter.core.model.ExperienceLevel
 import com.viktorolsson.spotter.core.model.Goal
 import com.viktorolsson.spotter.core.model.Plan
+import com.viktorolsson.spotter.core.model.PlanDay
+import com.viktorolsson.spotter.core.model.PlanExercise
 import com.viktorolsson.spotter.core.model.ProgressionReason
+import com.viktorolsson.spotter.core.model.ProgressionRule
+import com.viktorolsson.spotter.core.model.SetType
 import com.viktorolsson.spotter.core.model.Sex
+import com.viktorolsson.spotter.core.model.SplitType
 import com.viktorolsson.spotter.core.model.UserProfile
 import com.viktorolsson.spotter.core.model.WeightUnit
 import kotlinx.coroutines.flow.first
@@ -136,6 +141,72 @@ class PlanRepositoryTest {
         val third = workouts.getSession(workouts.startPlannedWorkout(day.id))!!.exercises.first()
         assertEquals(ProgressionReason.INCREASE_WEIGHT, third.progressionReason)
         assertTrue(third.sets.all { it.weightKg == 32.5 && it.reps == bench.repMin })
+    }
+
+    /** One prescription of an exercise in the plan. */
+    private suspend fun lift(id: String, sets: Int, reps: IntRange, rule: ProgressionRule, startKg: Double?) = PlanExercise(
+        0, db.exerciseDao().getById(id)!!.toModel(), 0, sets, reps.first, reps.last, 1, 120, rule, null, startKg,
+    )
+
+    /** A plan with one exercise a day. */
+    private suspend fun saveDays(vararg lifts: PlanExercise) = plans.saveAsActive(
+        Plan(0, "Test", SplitType.FULL_BODY, Goal.HYPERTROPHY, clock.now(), lifts.mapIndexed { i, lift -> PlanDay(0, i, "Day $i", listOf(lift)) }),
+    )
+
+    /** Does the next plan day as planned; returns the weight and reps it asked for on each set. */
+    private suspend fun doNextDay(): List<Pair<Double?, Int?>> {
+        val id = workouts.startPlannedWorkout(plans.observeNextDay().first()!!.id)
+        val planned = workouts.getSession(id)!!.exercises.single().sets.map { it.weightKg to it.reps }
+        completeWorkout(id)
+        return planned
+    }
+
+    @Test
+    fun aLiftOnTwoDaysWithDifferentTargetsProgressesOnEach() = runTest {
+        saveDays(
+            lift("barbell-bench-press", 3, 5..8, ProgressionRule.DOUBLE_PROGRESSION, 80.0),
+            lift("barbell-bench-press", 4, 3..6, ProgressionRule.LINEAR, 80.0),
+        )
+        val light = mutableListOf<List<Pair<Double?, Int?>>>()
+        val heavy = mutableListOf<List<Pair<Double?, Int?>>>()
+        repeat(3) {
+            light += doNextDay()
+            heavy += doNextDay()
+        }
+        assertEquals(listOf(5, 6, 7).map { reps -> List(3) { 80.0 to reps } }, light)
+        assertEquals(listOf(80.0, 82.5, 85.0).map { kg -> List(4) { kg to 4 } }, heavy)
+    }
+
+    @Test
+    fun aLiftOnTwoDaysWithTheSameTargetsProgressesEverySession() = runTest {
+        val squat = lift("back-squat", 3, 5..5, ProgressionRule.LINEAR, 60.0)
+        saveDays(squat, squat)
+        assertEquals(listOf(60.0, 65.0, 70.0, 75.0).map { kg -> List(3) { kg to 5 } }, List(4) { doNextDay() })
+    }
+
+    @Test
+    fun theFirstWeightOfANewLiftCarriesToItsOtherSets() = runTest {
+        saveDays(lift("dumbbell-lateral-raise", 3, 10..15, ProgressionRule.DOUBLE_PROGRESSION, null))
+        val id = workouts.startPlannedWorkout(plans.observeNextDay().first()!!.id)
+        suspend fun sets() = workouts.getSession(id)!!.exercises.single().sets
+        assertEquals(List(3) { null to 10 }, sets().map { it.weightKg to it.reps })
+
+        workouts.setSetWeight(sets()[0].id, 8.0)
+        workouts.setSetReps(sets()[0].id, 12)
+        workouts.toggleSetCompleted(sets()[0].id)
+        // The weight was missing and follows; the planned reps stay.
+        assertEquals(listOf(8.0 to 12, 8.0 to 10, 8.0 to 10), sets().map { it.weightKg to it.reps })
+    }
+
+    @Test
+    fun aWarmUpWeightDoesNotCarryToTheWorkingSets() = runTest {
+        saveDays(lift("dumbbell-lateral-raise", 3, 10..15, ProgressionRule.DOUBLE_PROGRESSION, null))
+        val id = workouts.startPlannedWorkout(plans.observeNextDay().first()!!.id)
+        suspend fun sets() = workouts.getSession(id)!!.exercises.single().sets
+        workouts.setSetType(sets()[0].id, SetType.WARMUP)
+        workouts.setSetWeight(sets()[0].id, 4.0)
+        workouts.toggleSetCompleted(sets()[0].id)
+        assertEquals(listOf(4.0, null, null), sets().map { it.weightKg })
     }
 
     @Test

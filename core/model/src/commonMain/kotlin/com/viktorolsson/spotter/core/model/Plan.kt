@@ -56,6 +56,7 @@ data class PlanTarget(
     val repMin: Int,
     val repMax: Int,
     val targetRir: Int?,
+    val progressionRule: ProgressionRule,
     /** The lift's 5/3/1 training max, when it runs 5/3/1. */
     val trainingMaxKg: Double? = null,
 )

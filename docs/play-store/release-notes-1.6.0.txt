@@ -1,0 +1,7 @@
+<en-US>
+• Health Connect: each workout you finish can be saved with its time and estimated calories
+• Recovery on Today: sleep, heart rate variability and resting heart rate can suggest a lighter session or rest. What Spotter reads is never stored or sent anywhere
+• Both are off until you turn them on in Profile
+• Make it easier: choose less weight, fewer sets or fewer reps for today's workout
+• Smoother moves between pages, tabs and workouts
+</en-US>

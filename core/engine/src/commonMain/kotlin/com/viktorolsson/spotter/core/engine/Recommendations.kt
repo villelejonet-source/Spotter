@@ -257,15 +257,15 @@ object RecommendationEngine {
     /** Adds [accessory] to [slot]'s day: 3 sets, moderate reps, a couple of reps in reserve. */
     fun addAccessory(slot: PlanSlot, accessory: Exercise): RecommendationAction.AddExercise {
         val compound = accessory.mechanics == Mechanics.COMPOUND
-        val holdSeconds = timedHoldSeconds(ExperienceLevel.INTERMEDIATE).takeIf { accessory.isTimed }
+        val reps = defaultReps(accessory)
         return RecommendationAction.AddExercise(
             planDayId = slot.planDayId,
             dayName = slot.dayName,
             exerciseId = accessory.id,
             exerciseName = accessory.name,
             sets = 3,
-            repMin = holdSeconds?.first ?: if (compound) 6 else 10,
-            repMax = holdSeconds?.last ?: if (compound) 10 else 15,
+            repMin = reps.first,
+            repMax = reps.last,
             targetRir = 2,
             restSeconds = if (compound) 120 else 90,
         )

@@ -9,7 +9,9 @@ import com.viktorolsson.spotter.core.data.db.entity.PlanDayWithExercises
 import com.viktorolsson.spotter.core.data.db.entity.PlanEntity
 import com.viktorolsson.spotter.core.data.db.entity.PlanExerciseEntity
 import com.viktorolsson.spotter.core.data.db.entity.PlanWithDays
+import com.viktorolsson.spotter.core.data.db.entity.PlanExerciseWithExercise
 import com.viktorolsson.spotter.core.data.db.entity.RowSyncId
+import com.viktorolsson.spotter.core.model.PlanExercise
 import kotlinx.coroutines.flow.Flow
 
 @Dao
@@ -39,9 +41,25 @@ interface PlanDao {
     @Query("SELECT * FROM plan_day WHERE id = :planDayId")
     fun observeDay(planDayId: Long): Flow<PlanDayWithExercises?>
 
-    /** "Replace in plan" from a swap: future sessions use the new exercise. */
-    @Query("UPDATE plan_exercise SET exerciseId = :exerciseId, startingWeightKg = :startingWeightKg WHERE id = :planExerciseId")
-    suspend fun replaceExercise(planExerciseId: Long, exerciseId: String, startingWeightKg: Double?)
+    @Transaction
+    @Query("SELECT * FROM plan_exercise WHERE id = :planExerciseId")
+    suspend fun getExercise(planExerciseId: Long): PlanExerciseWithExercise?
+
+    @Query(
+        """
+        UPDATE plan_exercise SET exerciseId = :exerciseId, startingWeightKg = :startingWeightKg, repMin = :repMin,
+            repMax = :repMax, trainingMaxKg = :trainingMaxKg, cycleWeek = :cycleWeek
+        WHERE id = :planExerciseId
+        """,
+    )
+    suspend fun replaceExercise(
+        planExerciseId: Long, exerciseId: String, startingWeightKg: Double?, repMin: Int, repMax: Int, trainingMaxKg: Double?, cycleWeek: Int,
+    )
+
+    /** Puts a swap ([PlanExercise.swappedFor]) in the plan: future sessions use the new exercise. */
+    suspend fun replaceExercise(swapped: PlanExercise) = with(swapped) {
+        replaceExercise(id, exercise.id, startingWeightKg, repMin, repMax, trainingMaxKg, cycleWeek)
+    }
 
     @Transaction
     @Query("SELECT * FROM plan WHERE isActive = 1 ORDER BY createdAt DESC LIMIT 1")

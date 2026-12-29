@@ -181,15 +181,24 @@ object Deload {
     fun lighten(sets: List<SetTarget>, exercise: Exercise, repMin: Int, unit: WeightUnit): List<SetTarget> =
         fewerSets(sets).map { SetTarget(lighterWeight(it.weightKg, exercise, unit), repMin) }
 
-    /** One session with only what [steer] names made easier. An eased set is never an AMRAP: that's an all-out effort. */
-    fun ease(sets: List<SetTarget>, steer: SessionSteer, exercise: Exercise, unit: WeightUnit): List<SetTarget> {
+    /**
+     * One session with only what [steer] names made easier. An eased set is never an AMRAP: that's
+     * an all-out effort. [lifted] is the share of the planned weight the sets already done had: an
+     * easier set doesn't ask for more of it than that.
+     */
+    fun ease(sets: List<SetTarget>, steer: SessionSteer, exercise: Exercise, unit: WeightUnit, lifted: Double = 1.0): List<SetTarget> {
         fun lighter(set: SetTarget) = SetTarget(lighterWeight(set.weightKg, exercise, unit), set.reps)
-        return when (steer) {
+        val eased = when (steer) {
             SessionSteer.AS_PLANNED -> sets
             SessionSteer.WEIGHT_AND_SETS -> fewerSets(sets).map(::lighter)
             SessionSteer.WEIGHT -> sets.map(::lighter)
             SessionSteer.SETS -> fewerSets(sets).map { it.copy(amrap = false) }
             SessionSteer.REPS -> sets.map { SetTarget(it.weightKg, fewerReps(it.reps, exercise)) }
+        }
+        if (steer == SessionSteer.AS_PLANNED || lifted >= 1) return eased
+        return eased.zip(sets) { set, planned ->
+            val limit = lighterWeight(planned.weightKg, exercise, unit, lifted)
+            set.copy(weightKg = set.weightKg?.let { kg -> minOf(kg, limit ?: kg) })
         }
     }
 
@@ -197,8 +206,8 @@ object Deload {
         sets.take((sets.size * SET_FACTOR).roundToInt().coerceAtLeast(2))
 
     // Never above the planned weight: rounding stops at the empty bar, which can be heavier than a light one.
-    private fun lighterWeight(kg: Double?, exercise: Exercise, unit: WeightUnit): Double? =
-        kg?.let { (LoadFactors.roundDown(it * WEIGHT_FACTOR, exercise, unit) ?: it).coerceAtMost(it) }
+    private fun lighterWeight(kg: Double?, exercise: Exercise, unit: WeightUnit, factor: Double = WEIGHT_FACTOR): Double? =
+        kg?.let { (LoadFactors.roundDown(it * factor, exercise, unit) ?: it).coerceAtMost(it) }
 
     /** At least one rep (or one step of a hold) fewer, down to a single one. */
     private fun fewerReps(reps: Int, exercise: Exercise): Int {

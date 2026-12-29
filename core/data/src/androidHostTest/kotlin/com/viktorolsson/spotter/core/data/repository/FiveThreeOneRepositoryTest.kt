@@ -124,4 +124,69 @@ class FiveThreeOneRepositoryTest {
         assertEquals(90.0, planBench().trainingMaxKg!!, 0.001)
         assertEquals(1, planBench().cycleWeek)
     }
+
+    @Test
+    fun skippingTheAmrapSetRepeatsTheWeek() = runTest {
+        val id = workouts.startPlannedWorkout(plans.observeNextDay().first()!!.id)
+        workouts.toggleSetCompleted(workouts.getSession(id)!!.exercises.single().sets.first().id)
+        workouts.finishWorkout(id)
+        assertEquals(1, planBench().cycleWeek)
+        assertEquals(100.0, planBench().trainingMaxKg!!, 0.001)
+    }
+
+    @Test
+    fun aLiftDoneInFullBeforeTheRestWasEasedMovesOn() = runTest {
+        val row = PlanExercise(0, db.exerciseDao().getById("barbell-row")!!.toModel(), 1, 3, 8, 12, 1, 120, ProgressionRule.DOUBLE_PROGRESSION, null, 60.0)
+        val day = planBench().copy(id = 0)
+        plans.saveAsActive(Plan(0, "5/3/1", SplitType.CUSTOM, Goal.STRENGTH, clock.now(), listOf(PlanDay(0, 0, "Bench day", listOf(day, row)))))
+        val ordinary = workouts.startEmptyWorkout()
+        workouts.addExercises(ordinary, listOf("barbell-bench-press"), defaultSetCount = 1)
+        workouts.getSession(ordinary)!!.exercises.single().sets.single().let { workouts.setSetWeight(it.id, 50.0); workouts.setSetReps(it.id, 5); workouts.toggleSetCompleted(it.id) }
+        workouts.finishWorkout(ordinary)
+        clock.advanceSeconds(86_400)
+        val id = workouts.startPlannedWorkout(plans.observeNextDay().first()!!.id)
+        workouts.getSession(id)!!.exercises.first().sets.forEach { workouts.toggleSetCompleted(it.id) }
+        workouts.steerSession(id, SessionSteer.SETS)
+        workouts.toggleSetCompleted(workouts.getSession(id)!!.exercises.last().sets.first().id)
+        workouts.finishWorkout(id)
+        assertTrue(workouts.getSession(id)!!.isLighter)
+        assertEquals(2, plans.observeActivePlan().first()!!.days.single().exercises.first().cycleWeek)
+        // Newer than an ordinary workout, so only counting as done in full makes it the last time.
+        assertEquals(85.0, workouts.previousSetsFor(setOf("barbell-bench-press")).getValue("barbell-bench-press").last().weightKg!!, 0.001)
+    }
+
+    /** Swaps the bench for [to] before any set is done; returns the exercise in its place. */
+    private suspend fun swap(sessionId: Long, to: String, replaceInPlan: Boolean): SessionExercise {
+        workouts.swapExercise(workouts.getSession(sessionId)!!.exercises.single().id, to, replaceInPlan)
+        return workouts.getSession(sessionId)!!.exercises.single()
+    }
+
+    @Test
+    fun replacingTheLiftInThePlanConvertsItsTrainingMax() = runTest {
+        val id = workouts.startPlannedWorkout(plans.observeNextDay().first()!!.id)
+        val swapped = swap(id, "dumbbell-bench-press", replaceInPlan = true)
+        assertNull(swapped.cycleWeek)
+        assertTrue(swapped.sets.none { it.isAmrap })
+        assertEquals(40.0, planBench().trainingMaxKg!!, 0.001)
+        workouts.discardWorkout(id)
+        assertEquals(listOf(26.0, 30.0, 34.0), doBench(amrapReps = 5).sets.map { it.weightKg })
+    }
+
+    @Test
+    fun replacingTheLiftWithOneThatCannotBeConvertedEndsItsCycle() = runTest {
+        doBench(amrapReps = 5)
+        swap(workouts.startPlannedWorkout(plans.observeNextDay().first()!!.id), "push-up", replaceInPlan = true)
+        assertNull(planBench().trainingMaxKg)
+        assertEquals(1, planBench().cycleWeek)
+    }
+
+    @Test
+    fun swappingBackBringsTheWeekBack() = runTest {
+        val id = workouts.startPlannedWorkout(plans.observeNextDay().first()!!.id)
+        val before = workouts.getSession(id)!!.exercises.single()
+        swap(id, "dumbbell-bench-press", replaceInPlan = false)
+        val back = swap(id, "barbell-bench-press", replaceInPlan = false)
+        fun SessionExercise.asked() = Triple(cycleWeek, substitutedFromName, sets.map { Triple(it.weightKg, it.reps, it.isAmrap) })
+        assertEquals(before.asked(), back.asked())
+    }
 }

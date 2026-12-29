@@ -21,6 +21,7 @@ import com.viktorolsson.spotter.core.model.PlanExercise
 import com.viktorolsson.spotter.core.model.ProgressionReason
 import com.viktorolsson.spotter.core.model.ProgressionRule
 import com.viktorolsson.spotter.core.model.SetType
+import com.viktorolsson.spotter.core.model.WorkoutSet
 import com.viktorolsson.spotter.core.model.Sex
 import com.viktorolsson.spotter.core.model.SplitType
 import com.viktorolsson.spotter.core.model.UserProfile
@@ -250,6 +251,66 @@ class PlanRepositoryTest {
         assertEquals((0 until exercises.size).toList(), exercises.map { it.position })
         // Replace in plan: future Upper A sessions use the machine press.
         assertEquals("machine-chest-press", plans.observeActivePlan().first()!!.days[0].exercises[0].exercise.id)
+    }
+
+    /** Starts the next day, whose only exercise gets a warm-up set, and swaps it for [to]; returns its sets. */
+    private suspend fun swapWithAWarmUp(to: String): List<WorkoutSet> {
+        val id = workouts.startPlannedWorkout(plans.observeNextDay().first()!!.id)
+        val exercise = workouts.getSession(id)!!.exercises.single()
+        assertTrue(workouts.addWarmUpSet(exercise.id, extended = false))
+        workouts.swapExercise(exercise.id, to, replaceInPlan = true)
+        return workouts.getSession(id)!!.exercises.single().sets
+    }
+
+    @Test
+    fun swappingAnExerciseWithWarmUpsConvertsTheWorkingWeight() = runTest {
+        saveDays(lift("barbell-bench-press", 3, 8..12, ProgressionRule.DOUBLE_PROGRESSION, 100.0))
+        val sets = swapWithAWarmUp("dumbbell-bench-press")
+        assertEquals(listOf(SetType.WARMUP) + List(3) { SetType.WORKING }, sets.map { it.setType })
+        assertEquals(listOf(20.0 to 5) + List(3) { 40.0 to 8 }, sets.map { it.weightKg to it.reps })
+        assertEquals(40.0, plans.observeActivePlan().first()!!.days[0].exercises[0].startingWeightKg!!, 0.0)
+    }
+
+    @Test
+    fun swappingToALiftYouHaveDoneKeepsItsWarmUpsLight() = runTest {
+        saveDays(lift("dumbbell-bench-press", 3, 8..12, ProgressionRule.DOUBLE_PROGRESSION, 30.0))
+        doNextDay()
+        clock.advanceSeconds(86_400)
+        saveDays(lift("barbell-bench-press", 3, 8..12, ProgressionRule.DOUBLE_PROGRESSION, 100.0))
+        assertEquals(listOf(14.0, 30.0, 30.0, 30.0), swapWithAWarmUp("dumbbell-bench-press").map { it.weightKg })
+    }
+
+    @Test
+    fun aSwapKeepsTheLongerWarmUpRamp() = runTest {
+        saveDays(lift("barbell-bench-press", 3, 8..12, ProgressionRule.DOUBLE_PROGRESSION, 100.0))
+        val id = workouts.startPlannedWorkout(plans.observeNextDay().first()!!.id)
+        val exercise = workouts.getSession(id)!!.exercises.single()
+        workouts.addWarmUpSet(exercise.id, extended = true)
+        workouts.swapExercise(exercise.id, "dumbbell-bench-press", replaceInPlan = false, extended = true)
+        assertEquals(12.0 to 8, workouts.getSession(id)!!.exercises.single().sets.first().let { it.weightKg to it.reps })
+    }
+
+    @Test
+    fun swappingToALiftWithoutAWeightDropsTheWarmUps() = runTest {
+        saveDays(lift("barbell-bench-press", 3, 8..12, ProgressionRule.DOUBLE_PROGRESSION, 100.0))
+        val sets = swapWithAWarmUp("push-up")
+        assertEquals(List(3) { null to 8 }, sets.map { it.weightKg to it.reps })
+        assertEquals(listOf(0, 1, 2), sets.map { it.position })
+    }
+
+    @Test
+    fun swappingBetweenAHoldAndRepsStartsFromTheNewKindsRange() = runTest {
+        suspend fun swap(to: String): Pair<List<Int?>, IntRange> {
+            val id = workouts.startPlannedWorkout(plans.observeNextDay().first()!!.id)
+            workouts.swapExercise(workouts.getSession(id)!!.exercises.single().id, to, replaceInPlan = true)
+            val reps = workouts.getSession(id)!!.exercises.single().sets.map { it.reps }
+            workouts.discardWorkout(id)
+            return reps to plans.observeActivePlan().first()!!.days[0].exercises[0].let { it.repMin..it.repMax }
+        }
+        saveDays(lift("plank", 3, 45..60, ProgressionRule.DOUBLE_PROGRESSION, null))
+        assertEquals(listOf(10, 10, 10) to 10..15, swap("dead-bug"))
+        assertEquals(listOf(30, 30, 30) to 30..60, swap("plank"))
+        assertEquals(listOf(30, 30, 30) to 30..60, swap("hollow-body-hold")) // both holds: nothing changes
     }
 
     @Test

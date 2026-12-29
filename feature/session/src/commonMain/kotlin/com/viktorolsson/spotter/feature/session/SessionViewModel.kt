@@ -157,7 +157,7 @@ class SessionViewModel(
     fun swapTo(exerciseId: String, replaceInPlan: Boolean) = launch {
         val current = _swap.value?.sessionExercise ?: return@launch
         _swap.value = null
-        workoutRepository.swapExercise(current.id, exerciseId, replaceInPlan)
+        workoutRepository.swapExercise(current.id, exerciseId, replaceInPlan, extended = longerWarmUps())
     }
 
     val sessionId = savedStateHandle.toRoute<SessionRoute>().sessionId
@@ -167,7 +167,7 @@ class SessionViewModel(
     private val previous = session.filterNotNull()
         .map { s -> s.exercises.map { it.exercise.id }.toSet() }
         .distinctUntilChanged()
-        .mapLatest { ids -> ids.associateWith { workoutRepository.getPreviousSets(it) } }
+        .mapLatest(workoutRepository::previousSetsFor)
         .onStart { emit(emptyMap()) }
 
     /**
@@ -281,10 +281,13 @@ class SessionViewModel(
 
     fun toggleDrill(drill: MobilityDrill) = warmUpTicks.toggle(sessionId, drill)
 
-    /** Adds the next warm-up set of the ramp; lifters 50+ get a longer ramp. */
-    fun addWarmUpSet(exerciseId: Long) = launch {
+    /** Adds the next warm-up set of the ramp. */
+    fun addWarmUpSet(exerciseId: Long) = launch { workoutRepository.addWarmUpSet(exerciseId, extended = longerWarmUps()) }
+
+    /** Lifters 50+ get a longer ramp. */
+    private suspend fun longerWarmUps(): Boolean {
         val age = profileRepository.get()?.birthDate?.let { it.yearsUntil(Clock.System.todayIn(TimeZone.currentSystemDefault())) }
-        workoutRepository.addWarmUpSet(exerciseId, extended = (age ?: 0) >= 50)
+        return (age ?: 0) >= 50
     }
 
     /** The copy is the later action: a value still queued for this set is dropped, not written over it. */

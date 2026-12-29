@@ -21,8 +21,17 @@ import com.viktorolsson.spotter.core.data.db.entity.SessionRecordRow
 import com.viktorolsson.spotter.core.data.db.entity.SessionWithExercises
 import com.viktorolsson.spotter.core.data.db.entity.SetEntryEntity
 import com.viktorolsson.spotter.core.data.db.entity.WorkoutSessionEntity
+import com.viktorolsson.spotter.core.engine.FiveThreeOne
 import kotlinx.coroutines.flow.Flow
 import kotlin.time.Instant
+
+/**
+ * Whether session exercise sx was done lighter in session ws. In a workout made easier halfway,
+ * what was done as planned before that wasn't: it has another reason or, as 5/3/1 lifts have
+ * none, a week that isn't the deload week. An added or swapped exercise has neither and counts as lighter.
+ */
+private const val LIGHTER =
+    "(ws.isDeload = 1 AND COALESCE(sx.progressionReason, sx.cycleWeek, 'DELOAD') IN ('DELOAD', ${FiveThreeOne.DELOAD_WEEK}))"
 
 @Dao
 interface WorkoutDao {
@@ -147,7 +156,7 @@ interface WorkoutDao {
     /** Each time one of [exerciseIds] was done in a finished session, newest session first. */
     @Query(
         """
-        SELECT sx.exerciseId AS exerciseId, sx.id AS sessionExerciseId, ws.id AS sessionId, ws.isDeload AS isDeload,
+        SELECT sx.exerciseId AS exerciseId, sx.id AS sessionExerciseId, ws.id AS sessionId, $LIGHTER AS lighter,
             ws.readiness AS readiness, ws.feel AS feel, pe.sets, pe.repMin, pe.repMax, pe.targetRir, pe.progressionRule,
             pe.trainingMaxKg
         FROM workout_session ws
@@ -185,8 +194,8 @@ interface WorkoutDao {
     suspend fun getWorkingSetsBeforeFor(exerciseIds: List<String>, before: Instant): List<ExerciseHistorySet>
 
     /**
-     * Completed working sets for [exerciseId] from its last [sessions] finished
-     * non-deload sessions, most recent session first.
+     * Completed working sets for [exerciseId] from the last [sessions] finished sessions it
+     * wasn't done lighter in, most recent session first.
      */
     @Query(
         """
@@ -195,10 +204,10 @@ interface WorkoutDao {
         JOIN workout_session ws ON sx.sessionId = ws.id
         WHERE sx.exerciseId = :exerciseId AND se.completedAt IS NOT NULL AND se.setType != 'WARMUP'
           AND ws.id IN (
-            SELECT ws2.id FROM workout_session ws2
-            JOIN session_exercise sx2 ON sx2.sessionId = ws2.id
-            WHERE sx2.exerciseId = :exerciseId AND ws2.endedAt IS NOT NULL AND ws2.isDeload = 0
-            GROUP BY ws2.id ORDER BY ws2.startedAt DESC LIMIT :sessions
+            SELECT ws.id FROM workout_session ws
+            JOIN session_exercise sx ON sx.sessionId = ws.id
+            WHERE sx.exerciseId = :exerciseId AND ws.endedAt IS NOT NULL AND NOT $LIGHTER
+            GROUP BY ws.id ORDER BY ws.startedAt DESC LIMIT :sessions
           )
         ORDER BY ws.startedAt DESC, sx.position, se.position
         """,
@@ -245,7 +254,7 @@ interface WorkoutDao {
 
     /**
      * Working sets of [exerciseId] from finished sessions that count towards change, oldest first
-     * (plateau detection and lift trends): no lighter sessions and no rough days (isRoughDay).
+     * (plateau detection and lift trends): not done lighter, and no rough days (isRoughDay).
      */
     @Query(
         """
@@ -253,7 +262,7 @@ interface WorkoutDao {
             ws.isDeload AS isDeload, ws.readiness AS readiness, ws.feel AS feel FROM set_entry se
         JOIN session_exercise sx ON se.sessionExerciseId = sx.id
         JOIN workout_session ws ON sx.sessionId = ws.id
-        WHERE sx.exerciseId = :exerciseId AND ws.endedAt IS NOT NULL AND ws.isDeload = 0
+        WHERE sx.exerciseId = :exerciseId AND ws.endedAt IS NOT NULL AND NOT $LIGHTER
           AND COALESCE(ws.readiness, 5) > 2 AND COALESCE(ws.feel, 5) > 2
           AND se.completedAt IS NOT NULL AND se.setType != 'WARMUP'
         ORDER BY ws.startedAt, sx.position, se.position
@@ -365,23 +374,4 @@ interface WorkoutDao {
     @Transaction
     @Query("SELECT * FROM personal_record WHERE exerciseId = :exerciseId ORDER BY achievedAt DESC")
     fun observeExerciseRecords(exerciseId: String): Flow<List<RecordWithExercise>>
-
-    /**
-     * Completed sets for [exerciseId] from the most recent finished session that
-     * included it, in the order they were logged.
-     */
-    @Query(
-        """
-        SELECT se.* FROM set_entry se
-        JOIN session_exercise sx ON se.sessionExerciseId = sx.id
-        WHERE sx.exerciseId = :exerciseId AND se.completedAt IS NOT NULL AND sx.sessionId = (
-            SELECT ws.id FROM workout_session ws
-            JOIN session_exercise sx2 ON sx2.sessionId = ws.id
-            WHERE sx2.exerciseId = :exerciseId AND ws.endedAt IS NOT NULL
-            ORDER BY ws.startedAt DESC LIMIT 1
-        )
-        ORDER BY sx.position, se.position
-        """,
-    )
-    suspend fun getPreviousSets(exerciseId: String): List<SetEntryEntity>
 }

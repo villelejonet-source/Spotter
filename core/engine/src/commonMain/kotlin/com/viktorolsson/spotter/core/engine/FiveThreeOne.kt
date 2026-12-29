@@ -48,17 +48,19 @@ object FiveThreeOne {
     fun amrapMinimum(week: Int): Int? = week(week).takeIf { it.amrap }?.reps?.last()
 
     /**
-     * The training max and week after a session of [week] whose AMRAP set got [amrapReps]
-     * (null when it had none, as in the deload week). Returns (training max, next week).
+     * The training max and week after a session of [week] whose AMRAP set got [amrapReps]: null
+     * when it wasn't done, which repeats the week, or in the deload week, which has none.
+     * Returns (training max, next week).
      */
     fun advance(trainingMaxKg: Double, week: Int, amrapReps: Int?, exercise: Exercise, unit: WeightUnit): Pair<Double, Int> {
         val current = week.coerceIn(1, DELOAD_WEEK)
-        if (current == DELOAD_WEEK) {
+        val minimum = amrapMinimum(current)
+        if (minimum == null) {
             val raised = LoadFactors.snap(trainingMaxKg + Progression.increment(exercise, ProgressionRule.LINEAR, unit), exercise, unit)
             return raised to 1
         }
-        val minimum = amrapMinimum(current)
-        if (amrapReps != null && minimum != null && amrapReps < minimum) {
+        if (amrapReps == null) return trainingMaxKg to current
+        if (amrapReps < minimum) {
             val lowered = LoadFactors.roundDown(trainingMaxKg * RESET_FACTOR, exercise, unit) ?: trainingMaxKg
             return lowered to current
         }

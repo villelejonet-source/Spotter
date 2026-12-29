@@ -59,6 +59,11 @@ class FiveThreeOneTest {
     }
 
     @Test
+    fun `leaving the AMRAP set out repeats the week with the same training max`() {
+        assertEquals(100.0 to 2, FiveThreeOne.advance(100.0, 2, amrapReps = null, bench, WeightUnit.KG))
+    }
+
+    @Test
     fun `a starting training max is ninety percent of the 1RM rounded down`() {
         assertEquals(105.0, FiveThreeOne.trainingMaxFrom(118.0, bench, WeightUnit.KG), 0.001)
     }

@@ -28,6 +28,8 @@ import com.viktorolsson.spotter.core.engine.Progression
 import com.viktorolsson.spotter.core.engine.ProgressionInput
 import com.viktorolsson.spotter.core.engine.WarmUps
 import com.viktorolsson.spotter.core.engine.WeightConversion
+import com.viktorolsson.spotter.core.engine.repsWhenSwapped
+import com.viktorolsson.spotter.core.engine.swappedFor
 import com.viktorolsson.spotter.core.model.Exercise
 import com.viktorolsson.spotter.core.model.PreviousSet
 import com.viktorolsson.spotter.core.model.SessionSteer
@@ -159,21 +161,27 @@ class WorkoutRepository(
             if (open.isEmpty() && left.isEmpty()) return@forEach
             val reason = if (easier) ProgressionReason.DELOAD else planned.reason
             dao.updateSessionExercises(listOf(entry.sessionExercise.copy(progressionReason = reason)))
-            dao.updateSets(open.zip(left) { set, new -> set.copy(weightKg = new.weightKg, reps = new.reps, setType = SetType.WORKING, isAmrap = new.amrap) })
+            // With no planned weight, one typed on the sets still to do stays.
+            dao.updateSets(open.zip(left) { set, new -> set.copy(weightKg = new.weightKg ?: set.weightKg, reps = new.reps, setType = SetType.WORKING, isAmrap = new.amrap) })
             val end = entry.sets.maxOfOrNull { it.position } ?: -1
-            dao.insertSets(left.drop(open.size).mapIndexed { i, new -> newSet(entry.sessionExercise.id, end + 1 + i, new) })
+            dao.insertSets(
+                left.drop(open.size).mapIndexed { i, new ->
+                    newSet(entry.sessionExercise.id, end + 1 + i, new.copy(weightKg = new.weightKg ?: open.lastOrNull()?.weightKg))
+                },
+            )
             open.drop(left.size).forEach { deleteSet(it.id) }
         }
         dao.updateSessionDeload(sessionId, lighter)
     }
 
-    /** The exercises that are still the plan's own, in order, each with its targets as planned. */
+    /** The exercises that are still the plan's own, in order, each with its targets as planned and what's done so far. */
     private suspend fun steerable(session: SessionWithExercises, unit: WeightUnit): List<Pair<SessionExerciseWithSets, PlannedTargets>> {
         // A swap halfway leaves two exercises on the same plan link: neither is the planned one any more.
         val entries = session.exercises.sortedBy { it.sessionExercise.position }
             .groupBy { it.sessionExercise.planExerciseId }.values.mapNotNull { it.singleOrNull() }
             .filter { it.planExercise?.exerciseId == it.exercise.id && it.sessionExercise.substitutedFromExerciseId == null }
-        return entries.zip(plannedTargets(entries.mapNotNull { entry -> entry.planExercise?.let { PlanExerciseWithExercise(it, entry.exercise) } }, unit))
+        val planned = plannedTargets(entries.mapNotNull { entry -> entry.planExercise?.let { PlanExerciseWithExercise(it, entry.exercise) } }, unit)
+        return entries.zip(planned) { entry, targets -> entry to targets.after(entry.workingSets().filter { it.completedAt != null }) }
     }
 
     private fun SessionExerciseWithSets.workingSets() = sets.filter { it.setType != SetType.WARMUP }.sortedBy { it.position }
@@ -189,9 +197,21 @@ class WorkoutRepository(
         val reason: ProgressionReason?,
         val cycleWeek: Int?,
         val sets: List<SetTarget>,
+        /** The share of the planned weight the sets already done had, at its lowest (see [Deload.ease]). */
+        val lifted: Double = 1.0,
     ) {
+        /** With [done] ticked already: their weight stands in for one the plan doesn't have. */
+        fun after(done: List<SetEntryEntity>): PlannedTargets {
+            val pickedKg = done.mapNotNull { it.weightKg }.maxOrNull()?.takeIf { it > 0 }
+            val sets = sets.map { it.copy(weightKg = it.weightKg ?: pickedKg) }
+            val shares = done.zip(sets) { set, target ->
+                target.weightKg?.let { planned -> set.weightKg?.div(planned) }.takeIf { set.setType != SetType.DROP }
+            }
+            return copy(sets = sets, lifted = shares.filterNotNull().minOrNull() ?: 1.0)
+        }
+
         fun steered(steer: SessionSteer?, unit: WeightUnit): PlannedTargets {
-            val eased = Deload.ease(sets, steer ?: return this, exercise, unit)
+            val eased = Deload.ease(sets, steer ?: return this, exercise, unit, lifted)
             return if (eased == sets) this else copy(sets = eased, reason = ProgressionReason.DELOAD)
         }
 
@@ -249,7 +269,7 @@ class WorkoutRepository(
         dao.insertSets(planned.sets.mapIndexed { i, set -> newSet(sessionExerciseId, position = i, set) })
     }
 
-    /** Working sets of the last two sessions with [exerciseId], most recent first. */
+    /** Working sets of the last two sessions with [exerciseId] that weren't lighter, most recent first. */
     private suspend fun recentHistory(exerciseId: String): List<List<LoggedSet>> =
         dao.getRecentWorkingSets(exerciseId, sessions = 2)
             .groupBy { it.sessionId }
@@ -261,13 +281,13 @@ class WorkoutRepository(
     private data class PastSession(val sets: List<LoggedSet>, val roughDay: Boolean)
 
     /**
-     * The last [sessions] non-deload sessions behind each of [planned]'s targets, by its id, newest
+     * The last [sessions] sessions that weren't lighter behind each of [planned]'s targets, by its id, newest
      * first; empty ones left out. A heavy and a light day of one lift are judged apart: only work
      * done to the same targets counts, or all of the lift's work when there is none yet.
      */
     private suspend fun recentHistoryFor(planned: List<PlanExerciseEntity>, sessions: Int): Map<Long, List<PastSession>> {
         val ids = planned.map { it.exerciseId }.distinct()
-        val refs = dao.getExerciseSessionRefs(ids).filter { !it.isDeload }.groupBy { it.exerciseId }
+        val refs = dao.getExerciseSessionRefs(ids).filter { !it.lighter }.groupBy { it.exerciseId }
         val wanted = planned.associate { pe ->
             val all = refs[pe.exerciseId].orEmpty()
             val sameTargets = all.filter { it.target == pe.toTarget() }
@@ -279,24 +299,26 @@ class WorkoutRepository(
             past.mapNotNull { entries ->
                 val lifts = entries.flatMap { sets[it.sessionExerciseId].orEmpty() }.mapNotNull { it.set.toLift() }
                 val session = entries.first()
-                if (lifts.isEmpty()) null else PastSession(lifts, isRoughDay(session.isDeload, session.readiness, session.feel))
+                if (lifts.isEmpty()) null else PastSession(lifts, isRoughDay(session.lighter, session.readiness, session.feel))
             }
         }
     }
 
     /**
-     * [getPreviousSets] for several exercises in two queries (not one per exercise):
-     * last session's working sets of each, warm-ups left out. Exercises with no history
-     * are absent from the map.
+     * Last session's working sets of each exercise (warm-ups left out), for the "previous"
+     * column. Exercises with no history are absent from the map.
      */
     suspend fun previousSetsFor(exerciseIds: Set<String>): Map<String, List<PreviousSet>> =
         previousSetEntitiesFor(exerciseIds).mapValues { (_, sets) -> sets.filter { it.setType != SetType.WARMUP }.map { it.toPrevious() } }
 
-    /** The completed sets from the most recent finished session of each exercise, in logged order. */
+    /**
+     * The completed sets from the most recent finished session of each exercise, in logged order:
+     * one it wasn't done lighter in, if there is any.
+     */
     private suspend fun previousSetEntitiesFor(exerciseIds: Collection<String>): Map<String, List<SetEntryEntity>> {
         val ids = exerciseIds.distinct()
         if (ids.isEmpty()) return emptyMap()
-        val latest = dao.getExerciseSessionRefs(ids).groupBy { it.exerciseId }.mapValues { (_, refs) -> refs.first().sessionId }
+        val latest = dao.getExerciseSessionRefs(ids).groupBy { it.exerciseId }.mapValues { (_, refs) -> (refs.firstOrNull { !it.lighter } ?: refs.first()).sessionId }
         if (latest.isEmpty()) return emptyMap()
         val sets = dao.getCompletedSets(latest.values.distinct(), ids)
         return latest.mapValues { (exerciseId, sessionId) ->
@@ -307,61 +329,82 @@ class WorkoutRepository(
     /**
      * Swaps an exercise for another (busy or missing equipment). Remaining sets get a
      * weight from the substitute's own history, or one converted from the original's
-     * (e.g. barbell → dumbbell). Sets already ticked stay with the original, and the
-     * substitute continues as a new exercise right after it. [replaceInPlan] also
-     * changes the plan, so future sessions use the substitute.
+     * (e.g. barbell → dumbbell), and warm-ups that lead up to it. Sets already ticked stay
+     * with the original, and the substitute continues as a new exercise right after it.
+     * [replaceInPlan] also changes the plan, so future sessions use the substitute.
+     * [extended] is the longer warm-up ramp (see [addWarmUpSet]).
      */
-    suspend fun swapExercise(sessionExerciseId: Long, newExerciseId: String, replaceInPlan: Boolean) = db.withTransaction {
+    suspend fun swapExercise(sessionExerciseId: Long, newExerciseId: String, replaceInPlan: Boolean, extended: Boolean = false) = db.withTransaction {
         val current = dao.getSessionExercise(sessionExerciseId) ?: return@withTransaction
         if (current.exerciseId == newExerciseId) return@withTransaction
         val original = exerciseDao.getById(current.exerciseId)?.toModel() ?: return@withTransaction
         val replacement = exerciseDao.getById(newExerciseId)?.toModel() ?: return@withTransaction
-        val unit = preferences.preferences.first().weightUnit
+        val prefs = preferences.preferences.first()
+        val unit = prefs.weightUnit
+        val deloadWeek = prefs.isDeload(clock.todayIn(TimeZone.currentSystemDefault()))
 
-        val sets = dao.getSets(sessionExerciseId)
-        val (done, todo) = sets.partition { it.completedAt != null }
-        val referenceKg = todo.firstOrNull { it.weightKg != null }?.weightKg ?: done.lastOrNull { it.weightKg != null }?.weightKg
+        val (done, todo) = dao.getSets(sessionExerciseId).partition { it.completedAt != null }
+        val planned = current.planExerciseId?.let { planDao.getExercise(it) }
+        // What a workout made easier asked for isn't stored, so there the swapped sets are converted back instead.
+        val asPlanned = deloadWeek || dao.getSessionWithExercises(current.sessionId)?.session?.isDeload == false
+        if (done.isEmpty() && asPlanned && planned?.planExercise?.exerciseId == newExerciseId) {
+            restorePlanned(current, todo, planned, deloadWeek, unit)
+            return@withTransaction
+        }
+
+        val (warmUps, working) = todo.partition { it.setType == SetType.WARMUP }
+        val lastDone = done.lastOrNull { it.setType != SetType.WARMUP }
+        val referenceKg = working.firstNotNullOfOrNull { it.weightKg } ?: lastDone?.weightKg
         val ownLast = recentHistory(newExerciseId).firstOrNull()
         val newWeightKg = ownLast?.mapNotNull { it.weightKg }?.maxOrNull()
             ?: referenceKg?.let { WeightConversion.convert(original, it, replacement, unit) }
-        // Swapping back to the original clears the substitution.
-        val substitutedFrom = (current.substitutedFromExerciseId ?: current.exerciseId).takeIf { it != newExerciseId }
 
+        // The week of a 5/3/1 lift, like its AMRAP set below, belongs to the lift swapped away.
+        val swapped = current.copy(
+            exerciseId = newExerciseId,
+            substitutedFromExerciseId = (current.substitutedFromExerciseId ?: current.exerciseId).takeIf { it != newExerciseId },
+            progressionReason = null,
+            cycleWeek = null,
+        )
         val targetId = if (done.isEmpty()) {
-            dao.updateSessionExercises(
-                listOf(current.copy(exerciseId = newExerciseId, substitutedFromExerciseId = substitutedFrom, progressionReason = null)),
-            )
+            dao.updateSessionExercises(listOf(swapped))
             current.id
         } else {
             val later = dao.getSessionExercises(current.sessionId).filter { it.position > current.position }
             dao.updateSessionExercises(later.map { it.copy(position = it.position + 1) })
-            dao.insertSessionExercise(
-                current.copy(
-                    id = 0,
-                    syncId = null, // a new row: the insert trigger gives it its own global id
-                    exerciseId = newExerciseId,
-                    position = current.position + 1,
-                    substitutedFromExerciseId = substitutedFrom,
-                    notes = null,
-                    progressionReason = null,
-                ),
-            )
+            // syncId null: a new row, which the insert trigger gives its own global id.
+            dao.insertSessionExercise(swapped.copy(id = 0, syncId = null, position = current.position + 1, notes = null))
         }
 
-        val remaining = todo.ifEmpty { listOfNotNull(done.lastOrNull()?.copy(id = 0, syncId = null, completedAt = null, notes = null)) }
-        val moved = remaining.mapIndexed { i, set ->
-            set.copy(sessionExerciseId = targetId, position = if (done.isEmpty()) set.position else i, weightKg = newWeightKg)
-        }
+        val ramp = newWeightKg?.let { WarmUps.generate(it, replacement, unit, extended) }.orEmpty()
+        val newWarmUps = warmUps.zip(ramp) { set, target -> set.copy(weightKg = target.weightKg, reps = target.reps) }
+        val remaining = working.ifEmpty { listOfNotNull(lastDone?.copy(id = 0, syncId = null, completedAt = null, notes = null)) }
+        val newReps = repsWhenSwapped(original, replacement)?.first
+        val newWorking = remaining.map { it.copy(weightKg = newWeightKg, reps = newReps ?: it.reps, isAmrap = false) }
+        val moved = (newWarmUps + newWorking).mapIndexed { i, set -> set.copy(sessionExerciseId = targetId, position = i) }
         dao.updateSets(moved.filter { it.id != 0L })
         dao.insertSets(moved.filter { it.id == 0L })
+        warmUps.drop(newWarmUps.size).forEach { dao.deleteSet(it.id) }
 
-        val planExerciseId = current.planExerciseId
-        if (replaceInPlan && planExerciseId != null) planDao.replaceExercise(planExerciseId, newExerciseId, newWeightKg)
+        if (replaceInPlan && planned != null) planDao.replaceExercise(planned.toModel().swappedFor(replacement, newWeightKg, unit))
     }
 
-    /** Last session's working sets of [exerciseId] (warm-ups left out), for the "previous" column. */
-    suspend fun getPreviousSets(exerciseId: String): List<PreviousSet> =
-        dao.getPreviousSets(exerciseId).filter { it.setType != SetType.WARMUP }.map { it.toPrevious() }
+    /** Swapping back to the plan's own exercise before doing any set: it gets its planned sets again. */
+    private suspend fun restorePlanned(current: SessionExerciseEntity, todo: List<SetEntryEntity>, own: PlanExerciseWithExercise, deloadWeek: Boolean, unit: WeightUnit) {
+        val targets = plannedTargets(listOf(own), unit).single().let { if (deloadWeek) it.deloaded(unit) else it }
+        dao.updateSessionExercises(
+            listOf(
+                current.copy(
+                    exerciseId = own.exercise.id,
+                    substitutedFromExerciseId = null,
+                    progressionReason = targets.reason,
+                    cycleWeek = targets.cycleWeek,
+                ),
+            ),
+        )
+        todo.forEach { dao.deleteSet(it.id) }
+        dao.insertSets(targets.sets.mapIndexed { i, set -> newSet(current.id, i, set) })
+    }
 
     /**
      * Appends exercises to the session. Sets are pre-filled from the last time each
@@ -562,18 +605,17 @@ class WorkoutRepository(
 
     /**
      * Moves each 5/3/1 lift done in the session on to its next week (and training max), in the
-     * plan, so every phone and the website see it. A lighter session doesn't, nor does a lift
+     * plan, so every phone and the website see it. A lift made easier doesn't move, nor does one
      * swapped for another or one whose plan week changed while it was being done.
      */
     private suspend fun advanceFiveThreeOne(sessionId: Long) {
         val session = dao.getSessionWithExercises(sessionId) ?: return
-        if (session.session.isDeload) return
         val unit = preferences.preferences.first().weightUnit
         session.exercises.forEach { done ->
             val week = done.sessionExercise.cycleWeek ?: return@forEach
             val pe = done.planExercise ?: return@forEach
             val trainingMax = pe.trainingMaxKg ?: return@forEach
-            if (done.sessionExercise.substitutedFromExerciseId != null) return@forEach
+            if (done.sessionExercise.substitutedFromExerciseId != null || done.sessionExercise.progressionReason == ProgressionReason.DELOAD) return@forEach
             val amrapReps = done.sets.firstOrNull { it.isAmrap && it.completedAt != null }?.reps
             val (nextMax, nextWeek) = FiveThreeOne.advance(trainingMax, week, amrapReps, done.exercise.toModel(), unit)
             planDao.advanceCycle(pe.id, fromWeek = week, trainingMaxKg = nextMax, cycleWeek = nextWeek)

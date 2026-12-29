@@ -4,6 +4,7 @@ import com.viktorolsson.spotter.core.data.db.entity.BodyWeightEntryEntity
 import com.viktorolsson.spotter.core.data.db.entity.ExerciseEntity
 import com.viktorolsson.spotter.core.data.db.entity.PlanDayWithExercises
 import com.viktorolsson.spotter.core.data.db.entity.PlanExerciseEntity
+import com.viktorolsson.spotter.core.data.db.entity.PlanExerciseWithExercise
 import com.viktorolsson.spotter.core.data.db.entity.PlanWithDays
 import com.viktorolsson.spotter.core.data.db.entity.RecommendationEntity
 import com.viktorolsson.spotter.core.data.db.entity.RecordWithExercise
@@ -108,23 +109,23 @@ fun PlanDayWithExercises.toModel() = PlanDay(
     id = day.id,
     position = day.position,
     name = day.name,
-    exercises = exercises.sortedBy { it.planExercise.position }.map { (pe, exercise) ->
-        PlanExercise(
-            id = pe.id,
-            exercise = exercise.toModel(),
-            position = pe.position,
-            sets = pe.sets,
-            repMin = pe.repMin,
-            repMax = pe.repMax,
-            targetRir = pe.targetRir,
-            restSeconds = pe.restSeconds,
-            progressionRule = pe.progressionRule,
-            supersetGroup = pe.supersetGroup,
-            startingWeightKg = pe.startingWeightKg,
-            trainingMaxKg = pe.trainingMaxKg,
-            cycleWeek = pe.cycleWeek,
-        )
-    },
+    exercises = exercises.sortedBy { it.planExercise.position }.map(PlanExerciseWithExercise::toModel),
+)
+
+fun PlanExerciseWithExercise.toModel() = PlanExercise(
+    id = planExercise.id,
+    exercise = exercise.toModel(),
+    position = planExercise.position,
+    sets = planExercise.sets,
+    repMin = planExercise.repMin,
+    repMax = planExercise.repMax,
+    targetRir = planExercise.targetRir,
+    restSeconds = planExercise.restSeconds,
+    progressionRule = planExercise.progressionRule,
+    supersetGroup = planExercise.supersetGroup,
+    startingWeightKg = planExercise.startingWeightKg,
+    trainingMaxKg = planExercise.trainingMaxKg,
+    cycleWeek = planExercise.cycleWeek,
 )
 
 fun PlanExerciseEntity.toTarget() = PlanTarget(sets = sets, repMin = repMin, repMax = repMax, targetRir = targetRir, progressionRule = progressionRule, trainingMaxKg = trainingMaxKg)

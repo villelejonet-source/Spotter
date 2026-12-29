@@ -4,8 +4,10 @@ import com.viktorolsson.spotter.core.model.Equipment
 import com.viktorolsson.spotter.core.model.Exercise
 import com.viktorolsson.spotter.core.model.Mechanics
 import com.viktorolsson.spotter.core.model.MovementPattern
+import com.viktorolsson.spotter.core.model.PlanExercise
 import com.viktorolsson.spotter.core.model.WeightUnit
 import com.viktorolsson.spotter.core.model.fromKg
+import com.viktorolsson.spotter.core.model.isTimed
 import com.viktorolsson.spotter.core.model.toKg
 import kotlin.math.floor
 import kotlin.math.roundToLong
@@ -115,4 +117,25 @@ object WeightConversion {
         val anchorWeight = fromWeightKg / (fromMovement * fromEquipment)
         return LoadFactors.roundDown(anchorWeight * toMovement * toEquipment, to, unit)
     }
+}
+
+/** The range [to] starts from when it takes [from]'s place and one is a hold, the other done for reps; null when the reps carry over. */
+fun repsWhenSwapped(from: Exercise, to: Exercise): IntRange? = defaultReps(to).takeIf { from.isTimed != to.isTimed }
+
+/**
+ * This place in the plan with [to] in it. A 5/3/1 lift's training max is converted; when it
+ * can't be, the lift leaves 5/3/1 and its rep range with it.
+ */
+fun PlanExercise.swappedFor(to: Exercise, startingWeightKg: Double?, unit: WeightUnit): PlanExercise {
+    val newMaxKg = trainingMaxKg?.let { WeightConversion.convert(exercise, it, to, unit) }
+    val leavesCycle = trainingMaxKg != null && newMaxKg == null
+    val reps = if (leavesCycle) defaultReps(to) else repsWhenSwapped(exercise, to) ?: repMin..repMax
+    return copy(
+        exercise = to,
+        repMin = reps.first,
+        repMax = reps.last,
+        startingWeightKg = startingWeightKg,
+        trainingMaxKg = newMaxKg,
+        cycleWeek = if (leavesCycle) 1 else cycleWeek,
+    )
 }

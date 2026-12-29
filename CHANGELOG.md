@@ -9,6 +9,14 @@ into the new version's entry and writes the store notes from it. Versions are th
 ## Unreleased
 
 ### Fixed
+- "Make it easier" never makes the next sets heavier than the ones you just did, and keeps a weight
+  you picked yourself instead of clearing it.
+- A lift you finished before making the rest of the workout easier now counts as progress.
+- Repeating a workout or adding an exercise no longer starts from the weights of an easier day.
+- Swapping an exercise that has warm-up sets gives the right weights, and swapping between a hold and
+  a lift done for reps no longer turns seconds into reps.
+- 5/3/1: skipping the all-out set repeats the week instead of moving on to heavier weights. "Replace
+  in plan" gives the new lift its own training max, and swapping back brings the week's sets back.
 - If the online backup ever loses workouts, the app notices on its next sync and sends them again.
 - The first time you do a lift the plan has no weight for, the weight you type on one set now
   fills in on the sets after it. Before, you had to type it on every set. A warm-up's weight stays

@@ -221,7 +221,7 @@ class SyncEngineTest {
         val planB = b.plans.observeActivePlan().first()!!
         assertEquals(planA.days.map { d -> d.name to d.exercises.map { it.exercise.id } }, planB.days.map { d -> d.name to d.exercises.map { it.exercise.id } })
         // History works on the restored data (PR bests, previous sets).
-        assertEquals(listOf(80.0, 82.5), b.workouts.getPreviousSets("barbell-bench-press").map { it.weightKg })
+        assertEquals(listOf(80.0, 82.5), b.workouts.previousSetsFor(setOf("barbell-bench-press")).getValue("barbell-bench-press").map { it.weightKg })
     }
 
     private suspend fun Device.firstSet() = sessions().single().exercises[0].sets[0]

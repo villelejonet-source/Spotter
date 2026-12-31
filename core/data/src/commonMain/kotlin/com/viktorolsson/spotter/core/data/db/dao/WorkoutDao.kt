@@ -17,6 +17,7 @@ import com.viktorolsson.spotter.core.data.db.entity.PlayedSessionRow
 import com.viktorolsson.spotter.core.data.db.entity.RecordWithExercise
 import com.viktorolsson.spotter.core.data.db.entity.SessionExerciseEntity
 import com.viktorolsson.spotter.core.data.db.entity.SessionExerciseIdRow
+import com.viktorolsson.spotter.core.data.db.entity.SessionExerciseWithSets
 import com.viktorolsson.spotter.core.data.db.entity.SessionRecordRow
 import com.viktorolsson.spotter.core.data.db.entity.SessionWithExercises
 import com.viktorolsson.spotter.core.data.db.entity.SetEntryEntity
@@ -53,6 +54,17 @@ interface WorkoutDao {
     @Transaction
     @Query("SELECT * FROM workout_session WHERE id = :sessionId")
     suspend fun getSessionWithExercises(sessionId: Long): SessionWithExercises?
+
+    /** The last finished time [planExerciseId] was done before [sessionId]. */
+    @Transaction
+    @Query(
+        """
+        SELECT sx.* FROM session_exercise sx JOIN workout_session ws ON sx.sessionId = ws.id
+        WHERE sx.planExerciseId = :planExerciseId AND ws.endedAt IS NOT NULL AND ws.id != :sessionId
+        ORDER BY ws.startedAt DESC LIMIT 1
+        """,
+    )
+    suspend fun getPlanExerciseBefore(planExerciseId: Long, sessionId: Long): SessionExerciseWithSets?
 
     @Query("UPDATE workout_session SET notes = :notes WHERE id = :sessionId")
     suspend fun updateSessionNotes(sessionId: Long, notes: String?)
@@ -156,9 +168,9 @@ interface WorkoutDao {
     /** Each time one of [exerciseIds] was done in a finished session, newest session first. */
     @Query(
         """
-        SELECT sx.exerciseId AS exerciseId, sx.id AS sessionExerciseId, ws.id AS sessionId, $LIGHTER AS lighter,
+        SELECT sx.exerciseId AS exerciseId, sx.id AS sessionExerciseId, ws.id AS sessionId, ws.startedAt AS startedAt, $LIGHTER AS lighter,
             ws.readiness AS readiness, ws.feel AS feel, pe.sets, pe.repMin, pe.repMax, pe.targetRir, pe.progressionRule,
-            pe.trainingMaxKg
+            pe.trainingMaxKg, pe.isWave
         FROM workout_session ws
         JOIN session_exercise sx ON sx.sessionId = ws.id
         LEFT JOIN plan_exercise pe ON sx.planExerciseId = pe.id
@@ -213,6 +225,23 @@ interface WorkoutDao {
         """,
     )
     suspend fun getRecentWorkingSets(exerciseId: String, sessions: Int): List<HistorySet>
+
+    /** Every lift's weighted working sets from the [windowMs] up to the last time it was done (not lighter). */
+    @Query(
+        """
+        WITH done AS (
+            SELECT sx.id AS id, sx.exerciseId AS exerciseId, ws.id AS sessionId, ws.startedAt AS startedAt
+            FROM session_exercise sx JOIN workout_session ws ON sx.sessionId = ws.id
+            WHERE ws.endedAt IS NOT NULL AND NOT $LIGHTER
+        ), latest AS (SELECT exerciseId, MAX(startedAt) AS startedAt FROM done GROUP BY exerciseId)
+        SELECT se.*, done.sessionId AS sessionId, done.exerciseId AS exerciseId, done.startedAt AS startedAt FROM set_entry se
+        JOIN done ON se.sessionExerciseId = done.id
+        JOIN latest ON latest.exerciseId = done.exerciseId
+        WHERE done.startedAt >= latest.startedAt - :windowMs
+          AND se.completedAt IS NOT NULL AND se.setType != 'WARMUP' AND se.weightKg > 0
+        """,
+    )
+    suspend fun getLatestLifts(windowMs: Long): List<ExerciseHistorySet>
 
     /** All completed sets of [exerciseId] from finished sessions, oldest first. */
     @Query(

@@ -18,7 +18,8 @@
     <string name="programs_no_profile">Answer the questionnaire first, so Spotter can build a program around your days and equipment.</string>
     <string name="programs_questionnaire">Answer the questionnaire</string>
     <string name="preview_intro">Built from your saved answers. Your workout history is kept.</string>
-    <string name="preview_estimated">No recent bench, squat or deadlift to start from, so starting weights are estimates. Your first session calibrates them.</string>
+    <string name="preview_intro_logged">Built from your saved answers. Weights continue from what you've lifted, and your workout history is kept.</string>
+    <string name="preview_estimated">No lifts logged yet to start from, so starting weights are estimates. Your first session calibrates them.</string>
     <string name="preview_switch">Switch to this plan</string>
     <string name="preview_confirm_title">Switch your plan?</string>
     <string name="preview_confirm_body">This plan replaces your current one. Your workout history is kept.</string>

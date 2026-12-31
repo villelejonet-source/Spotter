@@ -45,7 +45,7 @@ data class SessionExercise(
     /** Name of the exercise this one replaced in the session, if swapped. */
     val substitutedFromName: String? = null,
     val progressionReason: ProgressionReason? = null,
-    /** The 5/3/1 week this exercise was started as (1–4); null when it isn't a 5/3/1 lift. */
+    /** The 5/3/1 or Strength week this exercise was started as (1–4); null when it runs neither. */
     val cycleWeek: Int? = null,
 )
 
@@ -59,7 +59,7 @@ data class WorkoutSet(
     val setType: SetType,
     val completedAt: Instant?,
     val notes: String?,
-    /** A 5/3/1 last set: as many reps as possible, at least [reps]. */
+    /** The + set of a 5/3/1 or Strength week: as many reps as possible, at least [reps]. */
     val isAmrap: Boolean = false,
 ) {
     val isCompleted: Boolean get() = completedAt != null

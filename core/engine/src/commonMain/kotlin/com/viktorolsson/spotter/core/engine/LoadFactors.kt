@@ -13,7 +13,11 @@ import kotlin.math.floor
 import kotlin.math.roundToLong
 
 /** The three lifts every loaded exercise is estimated from. */
-internal enum class Anchor { BENCH, SQUAT, DEADLIFT }
+internal enum class Anchor(val exerciseId: String) {
+    BENCH("barbell-bench-press"),
+    SQUAT("back-squat"),
+    DEADLIFT("deadlift"),
+}
 
 /**
  * How heavy an exercise is relative to its anchor lift, and the plate/dumbbell steps
@@ -123,11 +127,12 @@ object WeightConversion {
 fun repsWhenSwapped(from: Exercise, to: Exercise): IntRange? = defaultReps(to).takeIf { from.isTimed != to.isTimed }
 
 /**
- * This place in the plan with [to] in it. A 5/3/1 lift's training max is converted; when it
- * can't be, the lift leaves 5/3/1 and its rep range with it.
+ * This place in the plan with [to] in it. A 5/3/1 or Strength lift's training max is
+ * converted; when it can't be, or [to] doesn't suit the wave, the lift leaves its cycle and its
+ * rep range with it.
  */
 fun PlanExercise.swappedFor(to: Exercise, startingWeightKg: Double?, unit: WeightUnit): PlanExercise {
-    val newMaxKg = trainingMaxKg?.let { WeightConversion.convert(exercise, it, to, unit) }
+    val newMaxKg = trainingMaxKg?.takeIf { !isWave || StrengthWave.suits(to) }?.let { WeightConversion.convert(exercise, it, to, unit) }
     val leavesCycle = trainingMaxKg != null && newMaxKg == null
     val reps = if (leavesCycle) defaultReps(to) else repsWhenSwapped(exercise, to) ?: repMin..repMax
     return copy(
@@ -137,5 +142,6 @@ fun PlanExercise.swappedFor(to: Exercise, startingWeightKg: Double?, unit: Weigh
         startingWeightKg = startingWeightKg,
         trainingMaxKg = newMaxKg,
         cycleWeek = if (leavesCycle) 1 else cycleWeek,
+        isWave = isWave && !leavesCycle,
     )
 }

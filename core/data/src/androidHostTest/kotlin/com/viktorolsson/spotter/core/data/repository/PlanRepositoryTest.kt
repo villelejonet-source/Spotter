@@ -9,6 +9,7 @@ import com.viktorolsson.spotter.core.data.db.toModel
 import com.viktorolsson.spotter.core.data.seed.SeedExercise
 import com.viktorolsson.spotter.core.data.seed.parseExerciseSeed
 import com.viktorolsson.spotter.core.data.testDatabase
+import com.viktorolsson.spotter.core.engine.LiftResult
 import com.viktorolsson.spotter.core.engine.PlanGenerator
 import com.viktorolsson.spotter.core.engine.PlanInput
 import com.viktorolsson.spotter.core.model.BodyArea
@@ -183,6 +184,37 @@ class PlanRepositoryTest {
         val squat = lift("back-squat", 3, 5..5, ProgressionRule.LINEAR, 60.0)
         saveDays(squat, squat)
         assertEquals(listOf(60.0, 65.0, 70.0, 75.0).map { kg -> List(3) { kg to 5 } }, List(4) { doNextDay() })
+    }
+
+    @Test
+    fun aNewProgramContinuesFromTheWeightsOfTheOldOne() = runTest {
+        saveDays(lift("barbell-bench-press", 3, 8..12, ProgressionRule.DOUBLE_PROGRESSION, 50.0))
+        doNextDay()
+        // The new plan guesses 30 kg; 50 × 8 (a 1RM of 63.3 kg) says 52.5 for 5 reps with one left.
+        saveDays(lift("barbell-bench-press", 3, 5..8, ProgressionRule.DOUBLE_PROGRESSION, 30.0))
+        assertEquals(List(3) { 52.5 to 5 }, doNextDay())
+        assertEquals(List(3) { 52.5 to 6 }, doNextDay())
+    }
+
+    @Test
+    fun knownLiftsAreTheBestRecentSetWhateverTheProgram() = runTest {
+        val history = HistoryRepository(db.workoutDao(), clock)
+        assertTrue(history.knownLifts().isEmpty())
+        saveDays(lift("barbell-bench-press", 3, 8..12, ProgressionRule.DOUBLE_PROGRESSION, 60.0))
+        doNextDay()
+        clock.advanceSeconds(200 * 86_400L)
+        saveDays(lift("barbell-bench-press", 3, 5..5, ProgressionRule.LINEAR, 50.0))
+        val easier = workouts.startPlannedWorkout(plans.observeNextDay().first()!!.id)
+        workouts.getSession(easier)!!.exercises.single().sets.forEach { workouts.updateSetValues(it.id, 50.0, 5, null) }
+        completeWorkout(easier)
+        // The heavier sets are too long ago to say what the lifter can do now.
+        assertEquals(LiftResult(50.0, 5), history.knownLifts().getValue("barbell-bench-press"))
+        // After a long break the last numbers still count, a little lighter.
+        clock.advanceSeconds(200 * 86_400L)
+        assertEquals(45.0, history.knownLifts().getValue("barbell-bench-press").weightKg, 0.001)
+        // Back on the first program, that counts and not the old 60 kg: 45 × 5 is a 1RM of 52.5 kg.
+        saveDays(lift("barbell-bench-press", 3, 8..12, ProgressionRule.DOUBLE_PROGRESSION, 30.0))
+        assertEquals(List(3) { 40.0 to 8 }, doNextDay())
     }
 
     @Test

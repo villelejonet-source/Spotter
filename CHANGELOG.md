@@ -8,6 +8,18 @@ into the new version's entry and writes the store notes from it. Versions are th
 
 ## Unreleased
 
+### Added
+- A new program, Strength: upper and lower days where bench, overhead press, squat and deadlift
+  change from week to week. A ramp (like 50 × 8, 55 × 6, 60 × 3), sets of 5, a heavy week and a
+  light week, then around again with more weight. Do extra reps on the heaviest set of the ramp and
+  the weights go up sooner. The website shows it and can edit it too.
+
+### Changed
+- Your numbers follow you between programs. A new program, or a plan rebuilt from the questionnaire,
+  starts every lift from what you've logged, whatever program it was for. Before, 5/3/1 only looked
+  at recent bench, squat and deadlift records. When a lift moves to a new rep range, its first weight
+  is worked out from what you did in the old one.
+
 ### Fixed
 - "Make it easier" never makes the next sets heavier than the ones you just did, and keeps a weight
   you picked yourself instead of clearing it.

@@ -82,7 +82,8 @@ export const exerciseDraftSchema = z
     superset_group: int(1, 50, "Reload the page and try again.").nullable(),
     starting_weight_kg: num(0, 1000, "Use a starting weight from 0 to 1000 kg.").nullable(),
     training_max_kg: num(1, 1000, "Use a training max from 1 to 1000 kg.").nullable(),
-    cycle_week: int(1, 4, "Use a 5/3/1 week from 1 to 4."),
+    cycle_week: int(1, 4, "Use a week from 1 to 4."),
+    is_wave: z.boolean(),
   })
   .refine((e) => e.rep_min <= e.rep_max, { message: "The rep range minimum is above the maximum." });
 
@@ -134,6 +135,7 @@ export function planExercisePayload(planDayId: string, position: number, e: Exer
     startingWeightKg: e.starting_weight_kg,
     trainingMaxKg: e.training_max_kg,
     cycleWeek: e.cycle_week,
+    isWave: e.is_wave ? 1 : 0,
   };
 }
 
@@ -288,6 +290,7 @@ export function copyPlan(plan: StoredPlan, name: string): PlanDraft {
         starting_weight_kg: e.starting_weight_kg,
         training_max_kg: e.training_max_kg,
         cycle_week: e.cycle_week,
+        is_wave: e.is_wave,
       })),
     })),
   };

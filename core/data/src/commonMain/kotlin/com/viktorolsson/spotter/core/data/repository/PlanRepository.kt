@@ -76,6 +76,7 @@ class PlanRepository(
                         startingWeightKg = it.startingWeightKg,
                         trainingMaxKg = it.trainingMaxKg,
                         cycleWeek = it.cycleWeek,
+                        isWave = it.isWave,
                     )
                 },
             )

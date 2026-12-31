@@ -33,6 +33,7 @@ import com.viktorolsson.spotter.feature.plan.resources.preview_confirm_body
 import com.viktorolsson.spotter.feature.plan.resources.preview_confirm_title
 import com.viktorolsson.spotter.feature.plan.resources.preview_estimated
 import com.viktorolsson.spotter.feature.plan.resources.preview_intro
+import com.viktorolsson.spotter.feature.plan.resources.preview_intro_logged
 import com.viktorolsson.spotter.feature.plan.resources.preview_switch
 import com.viktorolsson.spotter.feature.plan.resources.programs_intro
 import com.viktorolsson.spotter.feature.plan.resources.programs_no_profile
@@ -135,7 +136,11 @@ internal fun ProgramPreviewScreen(
             verticalArrangement = Arrangement.spacedBy(Dimens.ListGap),
         ) {
             item {
-                Text(stringResource(Res.string.preview_intro), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(
+                    stringResource(if (state.estimated) Res.string.preview_intro else Res.string.preview_intro_logged),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
             if (state.estimated) {
                 item {

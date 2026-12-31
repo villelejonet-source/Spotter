@@ -59,6 +59,7 @@ const exercise: ExerciseDraft = {
   starting_weight_kg: null,
   training_max_kg: null,
   cycle_week: 1,
+  is_wave: false,
 };
 
 describe("payloads match the Room entities", () => {
@@ -198,7 +199,8 @@ describe("diffPlan", () => {
     const before: PlanDraft = { ...d, days: [{ ...d.days[0], exercises: [five31] }, d.days[1]] };
     const rows = diffPlan(stored(before, 1000), { ...before, days: [{ ...before.days[0], exercises: [{ ...five31, rest_seconds: 240 }] }, d.days[1]] }, 2000, true);
     expect(rows).toHaveLength(1);
-    expect(rows[0].payload).toMatchObject({ trainingMaxKg: 100, cycleWeek: 3, restSeconds: 240, progressionRule: "LINEAR" });
+    expect(rows[0].payload).toMatchObject({ trainingMaxKg: 100, cycleWeek: 3, restSeconds: 240, progressionRule: "LINEAR", isWave: 0 });
+    expect(planExercisePayload("d", 0, { ...five31, is_wave: true })).toMatchObject({ trainingMaxKg: 100, isWave: 1 });
   });
 
   it("rejects a 5/3/1 week outside 1–4", () => {

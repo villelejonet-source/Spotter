@@ -28,6 +28,8 @@ data class ProgressionInput(
     val unit: WeightUnit,
     /** Positions in [history] of rough days (see isRoughDay): they never count as a miss or a hold. */
     val roughDays: Set<Int> = emptySet(),
+    /** What the lifter can do, when [history] was for another rep range (another program or day) and its weights don't fit. */
+    val carriedOver: LiftResult? = null,
 )
 
 /** One set to do; [amrap] is a 5/3/1 last set, as many reps as possible from [reps]. */
@@ -49,11 +51,15 @@ data class ProgressionTarget(val sets: List<SetTarget>, val reason: ProgressionR
  * - Rough days (a low check-in): one that earned an increase counts, without the RIR hold;
  *   one that didn't is skipped, so targets come from the last normal session. They never
  *   count towards two misses in a row.
+ * - A new rep range starts from what the lifter did in the old one: the weight their
+ *   estimated 1RM gives for the new reps.
  */
 object Progression {
     private const val RESET_FACTOR = 0.9
     /** RIR this far off target counts as "much harder/easier than planned". */
     private const val RIR_TOLERANCE = 2
+    /** Reps left in reserve when the plan doesn't say. */
+    private const val DEFAULT_RIR = 2
     /** Holds climb their range in seconds, a few at a time. */
     const val TIMED_STEP_SECONDS = 5
 
@@ -63,6 +69,10 @@ object Progression {
         val weight = last.mapNotNull { it.weightKg }.maxOrNull()
         if (input.rule == ProgressionRule.NONE) return holdAt(input, last, weight, ProgressionReason.REPEAT)
         if (weight == null) return bodyweight(input, last)
+        if (input.carriedOver != null) {
+            val carried = workingWeightKg(input.carriedOver.estimatedOneRepMax, targetReps(input), input.targetRir ?: DEFAULT_RIR, input.exercise, input.unit)
+            return uniform(input, carried ?: weight, targetReps(input), ProgressionReason.CALIBRATION)
+        }
 
         val lastRough = 0 in input.roughDays
         if (lastRough && !hitTarget(input, last)) {

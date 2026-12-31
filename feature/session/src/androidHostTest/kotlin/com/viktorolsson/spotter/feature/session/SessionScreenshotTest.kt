@@ -99,14 +99,19 @@ class SessionScreenshotTest {
         celebration: PrEvent? = null,
         lighter: Boolean = false,
         fiveThreeOne: Boolean = false,
+        wave: Boolean = false,
     ) {
         val active = active.copy(isLighter = lighter, exercises = if (!fiveThreeOne) active.exercises else active.exercises.mapIndexed { i, ex ->
             if (i != 0) ex else ex.copy(
                 cycleWeek = 1,
                 progressionReason = null,
-                target = ex.target?.copy(trainingMaxKg = 100.0),
+                target = ex.target?.copy(trainingMaxKg = 100.0, isWave = wave),
                 sets = ex.sets.filter { it.setType != SetType.WARMUP }.mapIndexed { j, set ->
-                    set.copy(weightKg = listOf(65.0, 75.0, 85.0)[j.coerceAtMost(2)], reps = 5, isAmrap = j == 2)
+                    set.copy(
+                        weightKg = (if (wave) listOf(80.0, 87.5, 95.0) else listOf(65.0, 75.0, 85.0))[j.coerceAtMost(2)],
+                        reps = if (wave) listOf(8, 6, 3)[j.coerceAtMost(2)] else 5,
+                        isAmrap = j == 2,
+                    )
                 }.take(3),
             )
         })
@@ -294,6 +299,12 @@ class SessionScreenshotTest {
 
     @Test
     fun session531_light() = capture("session_531_light", dark = false) { Session(fiveThreeOne = true) }
+
+    @Test
+    fun sessionStrength_light() = capture("session_strength_light", dark = false) { Session(fiveThreeOne = true, wave = true) }
+
+    @Test
+    fun sessionStrength_largeFont() = capture("session_strength_font_1_6", dark = false, fontScale = 1.6f) { Session(fiveThreeOne = true, wave = true) }
 
     @Test
     fun session531_largeFont() = capture("session_531_font_1_6", dark = false, fontScale = 1.6f) { Session(fiveThreeOne = true) }

@@ -80,6 +80,19 @@ class SwapTest {
     }
 
     @Test
+    fun `a Strength lift keeps its wave in a swap only while it has a training max`() {
+        val bench = PlanExercise(1, byId.getValue("barbell-bench-press"), 0, 4, 2, 8, null, 180, ProgressionRule.LINEAR, null, null, 100.0, 3, isWave = true)
+        assertTrue(bench.swappedFor(byId.getValue("dumbbell-bench-press"), null, WeightUnit.KG).isWave)
+        assertFalse(bench.swappedFor(byId.getValue("push-up"), null, WeightUnit.KG).isWave)
+        // A lunge converts from a squat, but isn't a lift for heavy doubles.
+        val squat = bench.copy(exercise = byId.getValue("back-squat"))
+        val lunge = Fixtures.library.first { it.movementPattern == MovementPattern.LUNGE && WeightConversion.convert(squat.exercise, 100.0, it, WeightUnit.KG) != null }
+        val swapped = squat.swappedFor(lunge, null, WeightUnit.KG)
+        assertFalse(swapped.isWave)
+        assertNull(swapped.trainingMaxKg)
+    }
+
+    @Test
     fun `a swap in the plan takes the training max and rep range along only when they fit`() {
         fun swapped(from: String, to: String, reps: IntRange, trainingMaxKg: Double? = null) =
             PlanExercise(1, byId.getValue(from), 0, 3, reps.first, reps.last, null, 120, ProgressionRule.LINEAR, null, null, trainingMaxKg, cycleWeek = 3)

@@ -70,8 +70,9 @@ describe("labels", () => {
   });
 
   it("names a 5/3/1 plan 5/3/1, not Custom", () => {
-    const day = (trainingMax: number | null) => ({ exercises: [{ training_max_kg: null }, { training_max_kg: trainingMax }] });
+    const day = (trainingMax: number | null, isWave = false) => ({ exercises: [{ training_max_kg: null, is_wave: false }, { training_max_kg: trainingMax, is_wave: isWave }] });
     expect(planKindLabel({ split_type: "CUSTOM", days: [day(null), day(100)] })).toBe("5/3/1");
+    expect(planKindLabel({ split_type: "UPPER_LOWER", days: [day(null), day(100, true)] })).toBe("Strength");
     expect(planKindLabel({ split_type: "CUSTOM", days: [day(null)] })).toBe("Custom");
     expect(planKindLabel({ split_type: "UPPER_LOWER", days: [] })).toBe("Upper / Lower");
   });

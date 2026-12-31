@@ -39,7 +39,7 @@ import kotlinx.coroutines.IO
  * exported JSON in `core/data/schemas` is what migration tests run against.
  */
 @Database(
-    version = 12,
+    version = 13,
     exportSchema = true,
     autoMigrations = [
         AutoMigration(from = 1, to = 2), // session_exercise.restSeconds
@@ -52,6 +52,7 @@ import kotlinx.coroutines.IO
         AutoMigration(from = 9, to = 10, spec = SyncSchema.TriggerSpec::class), // 5/3/1: plan_exercise.trainingMaxKg/cycleWeek, session_exercise.cycleWeek, set_entry.isAmrap
         AutoMigration(from = 10, to = 11, spec = SyncSchema.TriggerSpec::class), // user_profile.showLevels
         AutoMigration(from = 11, to = 12, spec = SyncSchema.TriggerSpec::class), // health_export (this phone only, not synced)
+        AutoMigration(from = 12, to = 13, spec = SyncSchema.TriggerSpec::class), // plan_exercise.isWave
     ],
     entities = [
         UserProfileEntity::class,

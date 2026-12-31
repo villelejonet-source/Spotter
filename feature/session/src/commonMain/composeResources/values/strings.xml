@@ -10,6 +10,8 @@
         <item quantity="one">Last set: as many reps as you can, at least %1$d.</item>
         <item quantity="other">Last set: as many reps as you can, at least %1$d.</item>
     </plurals>
+    <string name="wave_week">%1$s · training max %2$s</string>
+    <string name="wave_amrap">Heaviest set: as many reps as you can with about one to spare, at least %1$d.</string>
     <string name="session_day_lighter">%1$s · Lighter session</string>
     <string name="summary_feel_title">How did it go?</string>
     <string name="summary_effort">Effort</string>
@@ -55,7 +57,7 @@
     <string name="swap_bodyweight">Bodyweight</string>
     <string name="swap_pick">Swap to this exercise</string>
 
-    <string name="progress_calibration">First time: estimated weight. Adjust to what feels right.</string>
+    <string name="progress_calibration">First time with these reps: estimated weight. Adjust to what feels right.</string>
     <string name="progress_first_time">First time: pick a weight you can do for the target reps.</string>
     <string name="progress_first_time_timed">First time: hold for the bottom of the target time.</string>
     <string name="progress_increase">Weight up: you hit the target on every set last time.</string>

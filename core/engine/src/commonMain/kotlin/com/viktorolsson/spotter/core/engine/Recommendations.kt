@@ -91,13 +91,13 @@ data class PlanSlot(
     val targetRir: Int?,
     val rule: ProgressionRule,
     /**
-     * Runs 5/3/1: its loads swing by design (week 4 is 40–60 %) and it moves its own training
+     * Runs 5/3/1 or a Strength wave: its loads swing by design (week 4 is light) and it moves its own training
      * max, so it's left out of plateau and falling-performance checks.
      */
-    val fiveThreeOne: Boolean = false,
+    val runsCycle: Boolean = false,
 ) {
     /** What it asks for: two slots of a lift with the same targets are the same work. */
-    private val targets get() = listOf(sets, repMin, repMax, targetRir, rule, fiveThreeOne)
+    private val targets get() = listOf(sets, repMin, repMax, targetRir, rule, runsCycle)
 
     internal fun asksTheSameAs(other: PlanSlot) = targets == other.targets
 }
@@ -190,7 +190,7 @@ object RecommendationEngine {
         if (ctx.deloadActive) return returnFromVariations(ctx)
         // Several stalled lifts are a plan signal, so they wait for the plan to be old enough too.
         val plateaus = if (!PlanReviewEngine.planAge(ctx).ready) emptyList() else ctx.plan
-            .filter { !it.fiveThreeOne }
+            .filter { !it.runsCycle }
             .distinctBy { it.exercise.id }
             .mapNotNull { slot -> detectPlateau(slot, ctx.historyOf(slot)) }
         val deload = if (ctx.deloadRecentlyHandled) null else deload(ctx, plateaus)
@@ -292,7 +292,7 @@ object RecommendationEngine {
      * sets are close to failure, or after ~6 weeks of steady training.
      */
     private fun deload(ctx: RecommendationContext, plateaus: List<Plateau>): RecommendationDraft? {
-        val falling = ctx.plan.filter { !it.fiveThreeOne }.distinctBy { it.exercise.id }.filter { slot ->
+        val falling = ctx.plan.filter { !it.runsCycle }.distinctBy { it.exercise.id }.filter { slot ->
             val exposures = ctx.historyOf(slot).comparable()
             exposures.size >= 3 && exposures.last().fellFrom(exposures[exposures.size - 2])
         }

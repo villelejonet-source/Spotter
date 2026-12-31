@@ -35,6 +35,7 @@ export default async function PlanPage({ params }: { params: Promise<{ id: strin
         starting_weight_kg: e.starting_weight_kg,
         training_max_kg: e.training_max_kg,
         cycle_week: e.cycle_week,
+        is_wave: e.is_wave,
       })),
     })),
   };

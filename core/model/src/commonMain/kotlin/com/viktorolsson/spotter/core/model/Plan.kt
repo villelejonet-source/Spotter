@@ -44,10 +44,12 @@ data class PlanExercise(
     val supersetGroup: Int?,
     /** First-session estimate ("calibration"); null when it can't be estimated (bodyweight, isolation). */
     val startingWeightKg: Double?,
-    /** Set for a 5/3/1 lift: the training max its weeks are percentages of. */
+    /** Set for a 5/3/1 or Strength lift: the training max its weeks are percentages of. */
     val trainingMaxKg: Double? = null,
-    /** The 5/3/1 week the next session of this lift is (1–4). */
+    /** The week of its cycle the next session of this lift is (1–4). */
     val cycleWeek: Int = 1,
+    /** With a [trainingMaxKg]: the Strength program's wave instead of 5/3/1. */
+    val isWave: Boolean = false,
 )
 
 /** Plan prescription shown on a session's exercise card when the session came from a plan. */
@@ -57,8 +59,9 @@ data class PlanTarget(
     val repMax: Int,
     val targetRir: Int?,
     val progressionRule: ProgressionRule,
-    /** The lift's 5/3/1 training max, when it runs 5/3/1. */
+    /** The lift's training max, when it runs 5/3/1 or a Strength wave ([isWave]). */
     val trainingMaxKg: Double? = null,
+    val isWave: Boolean = false,
 )
 
 /** Why next session's targets are what they are; shown on the exercise card. */

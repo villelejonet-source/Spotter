@@ -67,8 +67,9 @@ export const SPLIT_LABELS: Record<SplitType, string> = {
   CUSTOM: "Custom",
 };
 
-/** What kind of plan it is, as the app's program cards name it (core/ui program_*, `Plan.program()`): 5/3/1 is stored as a custom plan whose lifts have a training max. */
-export function planKindLabel(plan: Pick<PlanRow, "split_type"> & { days: { exercises: Pick<PlanExerciseRow, "training_max_kg">[] }[] }): string {
+/** What kind of plan it is, as the app's program cards name it (core/ui program_*, `Plan.program()`): 5/3/1 is stored as a custom plan whose lifts have a training max, Strength as an upper / lower plan with waves. */
+export function planKindLabel(plan: Pick<PlanRow, "split_type"> & { days: { exercises: Pick<PlanExerciseRow, "training_max_kg" | "is_wave">[] }[] }): string {
+  if (plan.days.some((d) => d.exercises.some((e) => e.is_wave))) return STRENGTH_LABEL;
   const fiveThreeOne = plan.days.some((d) => d.exercises.some((e) => e.training_max_kg != null));
   return fiveThreeOne ? FIVE_THREE_ONE_LABEL : label(SPLIT_LABELS, plan.split_type);
 }
@@ -166,6 +167,8 @@ export const FREE_WORKOUT = "Free workout";
 /** A deload (today_deload_title). */
 /** 5/3/1 in the plan editor's progression menu, and its weeks (app: target_531_week, five31_*). */
 export const FIVE_THREE_ONE_LABEL = "5/3/1";
+/** The Strength program and its wave (app: program_strength). */
+export const STRENGTH_LABEL = "Strength";
 /** A 5/3/1 last set, done for as many reps as possible. */
 export const AMRAP_LABEL = "AMRAP";
 export function cycleWeekLabel(week: number): string {
@@ -232,7 +235,7 @@ export const EFFORT_LABEL = "RIR";
 export function progressionReasonLabel(reason: string, timed = false): string {
   switch (reason) {
     case "CALIBRATION":
-      return "First time: estimated weight. Adjust to what feels right.";
+      return "First time with these reps: estimated weight. Adjust to what feels right.";
     case "FIRST_TIME":
       return timed ? "First time: hold for the bottom of the target time." : "First time: pick a weight you can do for the target reps.";
     case "INCREASE_WEIGHT":

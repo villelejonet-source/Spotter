@@ -24,7 +24,8 @@ class ProgressionTest {
         start: Double? = 60.0,
         unit: WeightUnit = WeightUnit.KG,
         roughDays: Set<Int> = emptySet(),
-    ) = ProgressionInput(byId.getValue(id), rule, sets, repMin, repMax, targetRir, history, start, unit, roughDays)
+        carriedOver: LiftResult? = null,
+    ) = ProgressionInput(byId.getValue(id), rule, sets, repMin, repMax, targetRir, history, start, unit, roughDays, carriedOver)
 
     private fun sets(weight: Double?, vararg reps: Int, rir: Int? = null) = reps.map { LoggedSet(weight, it, rir) }
 
@@ -265,5 +266,15 @@ class ProgressionTest {
         SessionSteer.entries.filter { it != SessionSteer.AS_PLANNED }.forEach { steer ->
             assertTrue(ease(steer, week1).none { it.amrap }, "$steer")
         }
+    }
+
+    @Test
+    fun `a new rep range starts from what the lift was done with in the old one`() {
+        // 50 × 10 is a 1RM of 66.7 kg: heavier for 5 reps, lighter for 12, never the plan's own estimate.
+        val fewer = Progression.next(input(repMin = 5, repMax = 8, history = listOf(sets(50.0, 10, 9, 9)), start = 30.0, carriedOver = LiftResult(50.0, 10)))
+        assertEquals(ProgressionReason.CALIBRATION, fewer.reason)
+        assertEquals(List(3) { 52.5 to 5 }, fewer.sets.map { it.weightKg to it.reps })
+        val more = Progression.next(input(repMin = 12, repMax = 15, history = listOf(sets(50.0, 10, 9, 9)), carriedOver = LiftResult(50.0, 10)))
+        assertEquals(List(3) { 45.0 to 12 }, more.sets.map { it.weightKg to it.reps })
     }
 }

@@ -129,7 +129,7 @@ object PlanReviewEngine {
     }
 
     private fun mainLifts(ctx: RecommendationContext) =
-        ctx.plan.filter { it.exercise.mechanics == Mechanics.COMPOUND && !it.fiveThreeOne }.distinctBy { it.exercise.id }
+        ctx.plan.filter { it.exercise.mechanics == Mechanics.COMPOUND && !it.runsCycle }.distinctBy { it.exercise.id }
 
     /**
      * What could help [plateau]'s lift: supporting exercises on its own day, a variation, a

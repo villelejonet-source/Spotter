@@ -91,6 +91,7 @@ class OnboardingViewModelTest {
         exerciseRepository = graph.exercises,
         planRepository = graph.plans,
         profileRepository = graph.userProfiles,
+        historyRepository = graph.history,
         preferencesRepository = graph.preferences,
         syncRepository = graph.sync,
         clock = Clock.System,

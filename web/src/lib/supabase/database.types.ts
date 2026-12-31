@@ -160,14 +160,14 @@ export type Database = {
                   ]
                 },"v_plan_exercise": {
                   Row: {
-                    "cycle_week": number | null,"exercise_id": string | null,"plan_day_id": string | null,"position": number | null,"progression_rule": string | null,"rep_max": number | null,"rep_min": number | null,"rest_seconds": number | null,"sets": number | null,"starting_weight_kg": number | null,"superset_group": number | null,"sync_id": string,"target_rir": number | null,"training_max_kg": number | null,"updated_at": number,"user_id": string
+                    "cycle_week": number | null,"exercise_id": string | null,"is_wave": boolean | null,"plan_day_id": string | null,"position": number | null,"progression_rule": string | null,"rep_max": number | null,"rep_min": number | null,"rest_seconds": number | null,"sets": number | null,"starting_weight_kg": number | null,"superset_group": number | null,"sync_id": string,"target_rir": number | null,"training_max_kg": number | null,"updated_at": number,"user_id": string
                   }
                   ComputedFields: never
                   Insert: {
-                           "cycle_week"?: never,"exercise_id"?: never,"plan_day_id"?: never,"position"?: never,"progression_rule"?: never,"rep_max"?: never,"rep_min"?: never,"rest_seconds"?: never,"sets"?: never,"starting_weight_kg"?: never,"superset_group"?: never,"sync_id"?: string | null,"target_rir"?: never,"training_max_kg"?: never,"updated_at"?: number | null,"user_id"?: string | null
+                           "cycle_week"?: never,"exercise_id"?: never,"is_wave"?: never,"plan_day_id"?: never,"position"?: never,"progression_rule"?: never,"rep_max"?: never,"rep_min"?: never,"rest_seconds"?: never,"sets"?: never,"starting_weight_kg"?: never,"superset_group"?: never,"sync_id"?: string | null,"target_rir"?: never,"training_max_kg"?: never,"updated_at"?: number | null,"user_id"?: string | null
                          }
                         Update: {
-                           "cycle_week"?: never,"exercise_id"?: never,"plan_day_id"?: never,"position"?: never,"progression_rule"?: never,"rep_max"?: never,"rep_min"?: never,"rest_seconds"?: never,"sets"?: never,"starting_weight_kg"?: never,"superset_group"?: never,"sync_id"?: string | null,"target_rir"?: never,"training_max_kg"?: never,"updated_at"?: number | null,"user_id"?: string | null
+                           "cycle_week"?: never,"exercise_id"?: never,"is_wave"?: never,"plan_day_id"?: never,"position"?: never,"progression_rule"?: never,"rep_max"?: never,"rep_min"?: never,"rest_seconds"?: never,"sets"?: never,"starting_weight_kg"?: never,"superset_group"?: never,"sync_id"?: string | null,"target_rir"?: never,"training_max_kg"?: never,"updated_at"?: number | null,"user_id"?: string | null
                          }
                         Relationships: [
                     

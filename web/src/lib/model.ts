@@ -97,10 +97,12 @@ export interface PlanExerciseRow {
   superset_group: number | null;
   starting_weight_kg: number | null;
   updated_at: number;
-  /** Set for a 5/3/1 lift: the training max its weeks are percentages of (app: FiveThreeOne). */
+  /** Set for a 5/3/1 or Strength lift: the training max its weeks are percentages of (app: FiveThreeOne, StrengthWave). */
   training_max_kg: number | null;
-  /** The 5/3/1 week the next session of this lift is: 1–3, then 4 for the deload. */
+  /** The week of its cycle the next session of this lift is: 1–3, then 4 for the deload. */
   cycle_week: number;
+  /** With a training max: the Strength program's wave instead of 5/3/1. */
+  is_wave: boolean;
 }
 
 export interface SessionSummaryRow {
@@ -258,8 +260,15 @@ export function formatTarget(sets: number, repMin: number, repMax: number, exerc
   return `${sets} × ${range}${isTimed(exerciseId) ? " s" : ""}`;
 }
 
-/** A plan exercise's prescription: "5/3/1 · week 2" for a 5/3/1 lift, otherwise formatTarget (app: formatPlanTarget). */
-export function formatPlanTarget(e: Pick<PlanExerciseRow, "sets" | "rep_min" | "rep_max" | "exercise_id" | "training_max_kg" | "cycle_week">): string {
+const WAVE_WEEKS = ["Ramp", "Volume", "Heavy", "Light"];
+/** A Strength lift's week: "Ramp · week 1" (app: formatWaveWeek). */
+export function formatWaveWeek(week: number): string {
+  return `${WAVE_WEEKS[week - 1]} · week ${week}`;
+}
+
+/** A plan exercise's prescription: its week for a Strength lift or a 5/3/1 one ("5/3/1 · week 2"), otherwise formatTarget (app: formatPlanTarget). */
+export function formatPlanTarget(e: Pick<PlanExerciseRow, "sets" | "rep_min" | "rep_max" | "exercise_id" | "training_max_kg" | "cycle_week" | "is_wave">): string {
+  if (e.is_wave) return formatWaveWeek(e.cycle_week);
   return e.training_max_kg != null ? `5/3/1 · week ${e.cycle_week}` : formatTarget(e.sets, e.rep_min, e.rep_max, e.exercise_id);
 }
 

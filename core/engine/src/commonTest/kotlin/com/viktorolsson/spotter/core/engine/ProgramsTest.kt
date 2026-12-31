@@ -18,7 +18,7 @@ import kotlin.test.assertTrue
 class ProgramsTest {
 
     private fun build(program: Program?, days: Int = 4) =
-        PlanGenerator().generate(PlanInput(profile(days = days), Fixtures.library, Fixtures.today, Fixtures.now).forProgram(program)).plan
+        PlanGenerator().generate(PlanInput(profile(days = days), Fixtures.library, Fixtures.today, Fixtures.now, program = program)).plan
 
     @Test
     fun `a generated plan knows its program`() {
@@ -39,7 +39,7 @@ class ProgramsTest {
                 val p = profile(days = days, experience = experience)
                 val split = generate(p).plan.splitType
                 val suited = suitedPrograms(p)
-                Program.entries.filter { it.split != null }.forEach {
+                listOf(Program.FULL_BODY, Program.UPPER_LOWER, Program.PUSH_PULL_LEGS).forEach {
                     assertEquals(it.split == split, it in suited, "$days days, $experience, $it")
                 }
             }
@@ -53,6 +53,13 @@ class ProgramsTest {
         assertFalse(Program.FIVE_THREE_ONE in suitedPrograms(profile(goal = Goal.STRENGTH, experience = ExperienceLevel.NEW)))
         assertFalse(Program.FIVE_THREE_ONE in suitedPrograms(profile(goal = Goal.STRENGTH, days = 3)))
         assertFalse(Program.FIVE_THREE_ONE in suitedPrograms(profile(goal = Goal.STRENGTH, equipment = Fixtures.dumbbellsOnly)))
+    }
+
+    @Test
+    fun `Strength suits the same lifter and needs something to load`() {
+        assertTrue(Program.STRENGTH in suitedPrograms(profile(goal = Goal.STRENGTH, equipment = Fixtures.dumbbellsOnly)))
+        assertFalse(Program.STRENGTH in suitedPrograms(profile(goal = Goal.STRENGTH, experience = ExperienceLevel.NEW)))
+        assertEquals(ProgramBlocker.NEEDS_WEIGHTS, Program.STRENGTH.blocker(setOf(Equipment.PULL_UP_BAR), 4))
     }
 
     @Test

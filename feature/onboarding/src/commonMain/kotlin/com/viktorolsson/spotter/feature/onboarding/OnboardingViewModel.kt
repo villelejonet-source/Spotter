@@ -8,6 +8,7 @@ import com.viktorolsson.spotter.core.data.AppErrors
 import com.viktorolsson.spotter.core.data.Failure
 import com.viktorolsson.spotter.core.data.launchReporting
 import com.viktorolsson.spotter.core.data.repository.ExerciseRepository
+import com.viktorolsson.spotter.core.data.repository.HistoryRepository
 import com.viktorolsson.spotter.core.data.repository.PlanRepository
 import com.viktorolsson.spotter.core.data.repository.UserPreferencesRepository
 import com.viktorolsson.spotter.core.data.repository.UserProfileRepository
@@ -17,7 +18,6 @@ import com.viktorolsson.spotter.core.engine.KnownLifts
 import com.viktorolsson.spotter.core.engine.LiftResult
 import com.viktorolsson.spotter.core.engine.PlanGenerator
 import com.viktorolsson.spotter.core.engine.PlanInput
-import com.viktorolsson.spotter.core.engine.forProgram
 import com.viktorolsson.spotter.core.engine.suitedPrograms
 import com.viktorolsson.spotter.core.model.BodyArea
 import com.viktorolsson.spotter.core.model.Equipment
@@ -144,6 +144,7 @@ class OnboardingViewModel(
     private val exerciseRepository: ExerciseRepository,
     private val planRepository: PlanRepository,
     private val profileRepository: UserProfileRepository,
+    private val historyRepository: HistoryRepository,
     private val preferencesRepository: UserPreferencesRepository,
     syncRepository: SyncRepository,
     private val clock: Clock,
@@ -268,6 +269,7 @@ class OnboardingViewModel(
         val state = _uiState.value
         val profile = state.answers.toProfile() ?: return@launchReporting
         val library = exerciseRepository.observeAll().first()
+        val logged = historyRepository.knownLifts()
         val generated = withContext(Dispatchers.Default) {
             PlanGenerator().generate(
                 PlanInput(
@@ -275,9 +277,10 @@ class OnboardingViewModel(
                     library = library,
                     today = clock.todayIn(TimeZone.currentSystemDefault()),
                     now = clock.now(),
-                    knownLifts = state.answers.knownLifts(),
+                    knownLifts = state.answers.knownLifts().copy(logged = logged),
                     // A pick the answers no longer allow (the barbell unticked) falls back to the automatic one.
-                ).forProgram(state.program?.takeIf { it.availableFor(profile) }),
+                    program = state.program?.takeIf { it.availableFor(profile) },
+                ),
             )
         }
         _uiState.update { it.copy(generated = generated, suited = suitedPrograms(profile)) }

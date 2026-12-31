@@ -4,6 +4,8 @@ import com.viktorolsson.spotter.core.data.db.dao.WorkoutDao
 import com.viktorolsson.spotter.core.data.db.entity.RecordWithExercise
 import com.viktorolsson.spotter.core.data.db.entity.SessionWithExercises
 import com.viktorolsson.spotter.core.data.db.toModel
+import com.viktorolsson.spotter.core.engine.KnownLifts
+import com.viktorolsson.spotter.core.engine.LiftResult
 import com.viktorolsson.spotter.core.engine.MuscleBalance
 import com.viktorolsson.spotter.core.model.FEEL_WINDOW_DAYS
 import com.viktorolsson.spotter.core.model.FeelSummary
@@ -78,6 +80,9 @@ class HistoryRepository(
     fun observeExerciseRecords(exerciseId: String): Flow<List<PersonalRecord>> =
         dao.observeExerciseRecords(exerciseId).map { it.map(RecordWithExercise::toModel) }
 
+    /** What the lifter can do on each lift they've logged, by exercise id, whatever program it was for. */
+    suspend fun knownLifts(): Map<String, LiftResult> = dao.knownLifts(clock.now())
+
     /** Working sets per muscle group over the last 7 days, against the goal's target. */
     fun observeWeeklyVolume(goal: Goal?): Flow<List<MuscleVolume>> =
         dao.observeFinishedSessionsSince(clock.now().minus(7.days)).map { sessions ->
@@ -90,5 +95,14 @@ class HistoryRepository(
             MuscleBalance.weekly(sets, goal)
         }.flowOn(Dispatchers.Default)
 }
+
+/** [KnownLifts.best] of every lift logged for reps with a weight, by exercise id. */
+internal suspend fun WorkoutDao.knownLifts(now: Instant): Map<String, LiftResult> =
+    getLatestLifts(KnownLifts.RECENT.inWholeMilliseconds).filter { it.exerciseId !in TIMED_EXERCISE_IDS }
+        .groupBy { it.exerciseId }
+        .mapNotNull { (exerciseId, rows) ->
+            val sets = rows.mapNotNull { it.set.toLift() }.mapNotNull { set -> set.weightKg?.let { LiftResult(it, set.reps) } }
+            KnownLifts.best(sets, rows.maxOf { it.startedAt }, now)?.let { exerciseId to it }
+        }.toMap()
 
 data class LoggedExerciseSummary(val exercise: Exercise, val lastDone: Instant, val sessionCount: Int)

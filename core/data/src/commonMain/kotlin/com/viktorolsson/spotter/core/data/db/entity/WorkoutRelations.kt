@@ -61,6 +61,7 @@ data class ExerciseSessionRef(
     val exerciseId: String,
     val sessionExerciseId: Long,
     val sessionId: Long,
+    val startedAt: kotlin.time.Instant,
     val lighter: Boolean,
     val readiness: Int?,
     val feel: Int?,

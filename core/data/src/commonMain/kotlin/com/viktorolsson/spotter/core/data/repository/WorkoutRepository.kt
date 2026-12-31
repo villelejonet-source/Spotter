@@ -4,6 +4,7 @@ import com.viktorolsson.spotter.core.model.ProgressionReason
 import com.viktorolsson.spotter.core.data.db.entity.PlanExerciseEntity
 import com.viktorolsson.spotter.core.engine.SetTarget
 import com.viktorolsson.spotter.core.engine.SteerPreview
+import com.viktorolsson.spotter.core.engine.StrengthWave
 import com.viktorolsson.spotter.core.engine.FiveThreeOne
 import com.viktorolsson.spotter.core.data.db.SpotterDatabase
 import com.viktorolsson.spotter.core.data.db.dao.ExerciseDao
@@ -46,6 +47,7 @@ import kotlinx.datetime.LocalDate
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.todayIn
 import kotlin.time.Clock
+import kotlin.time.Duration.Companion.days
 import kotlin.time.Instant
 
 /**
@@ -193,7 +195,7 @@ class WorkoutRepository(
     private data class PlannedTargets(
         val planExercise: PlanExerciseEntity,
         val exercise: Exercise,
-        /** Null for a 5/3/1 lift done as its week says, which explains the weights. */
+        /** Null for a 5/3/1 or Strength lift done as its week says, which explains the weights. */
         val reason: ProgressionReason?,
         val cycleWeek: Int?,
         val sets: List<SetTarget>,
@@ -217,19 +219,20 @@ class WorkoutRepository(
 
         fun deloaded(unit: WeightUnit): PlannedTargets = when (val trainingMax = planExercise.trainingMaxKg) {
             null -> copy(sets = Deload.lighten(sets, exercise, planExercise.repMin, unit), reason = ProgressionReason.DELOAD)
-            else -> copy(sets = FiveThreeOne.targets(trainingMax, FiveThreeOne.DELOAD_WEEK, exercise, unit), cycleWeek = FiveThreeOne.DELOAD_WEEK)
+            else -> copy(sets = planExercise.cycleSets(trainingMax, FiveThreeOne.DELOAD_WEEK, exercise, unit), cycleWeek = FiveThreeOne.DELOAD_WEEK)
         }
     }
 
     private suspend fun plannedTargets(planned: List<PlanExerciseWithExercise>, unit: WeightUnit): List<PlannedTargets> {
-        // Two queries for the whole day, instead of one history read per exercise. Four sessions,
+        // A few queries for the whole day, instead of one history read per exercise. Four sessions,
         // so two normal ones are left when the newest were rough days.
         val histories = recentHistoryFor(planned.map { it.planExercise }, sessions = 4)
+        val known = if (histories.values.any { it.otherRepRange }) dao.knownLifts(clock.now()) else emptyMap()
         return planned.map { (pe, entity) ->
             val exercise = entity.toModel()
             val trainingMax = pe.trainingMaxKg
             if (trainingMax != null) {
-                return@map PlannedTargets(pe, exercise, reason = null, pe.cycleWeek, FiveThreeOne.targets(trainingMax, pe.cycleWeek, exercise, unit))
+                return@map PlannedTargets(pe, exercise, reason = null, pe.cycleWeek, pe.cycleSets(trainingMax, pe.cycleWeek, exercise, unit))
             }
             val history = histories.getValue(pe.id)
             val target = Progression.next(
@@ -240,10 +243,11 @@ class WorkoutRepository(
                     repMin = pe.repMin,
                     repMax = pe.repMax,
                     targetRir = pe.targetRir,
-                    history = history.map { it.sets },
+                    history = history.sessions.map { it.sets },
                     startingWeightKg = pe.startingWeightKg,
                     unit = unit,
-                    roughDays = history.withIndex().filter { it.value.roughDay }.map { it.index }.toSet(),
+                    roughDays = history.sessions.withIndex().filter { it.value.roughDay }.map { it.index }.toSet(),
+                    carriedOver = if (history.otherRepRange) known[pe.exerciseId] else null,
                 ),
             )
             PlannedTargets(pe, exercise, target.reason, cycleWeek = null, target.sets)
@@ -280,27 +284,35 @@ class WorkoutRepository(
     /** One past session of an exercise: its working sets, and whether it was a rough day. */
     private data class PastSession(val sets: List<LoggedSet>, val roughDay: Boolean)
 
+    /** What a plan exercise's targets build on, newest first; [otherRepRange] when the newest was done for other reps. */
+    private data class LiftHistory(val sessions: List<PastSession>, val otherRepRange: Boolean)
+
     /**
-     * The last [sessions] sessions that weren't lighter behind each of [planned]'s targets, by its id, newest
-     * first; empty ones left out. A heavy and a light day of one lift are judged apart: only work
-     * done to the same targets counts, or all of the lift's work when there is none yet.
+     * The last [sessions] sessions that weren't lighter behind each of [planned]'s targets, by its id;
+     * empty ones left out. A heavy and a light day of one lift are judged apart: only work
+     * done to the same targets counts, or all of the lift's work, whatever the program, when there is
+     * none yet or it's behind the rest (back on a program from months ago).
      */
-    private suspend fun recentHistoryFor(planned: List<PlanExerciseEntity>, sessions: Int): Map<Long, List<PastSession>> {
+    private suspend fun recentHistoryFor(planned: List<PlanExerciseEntity>, sessions: Int): Map<Long, LiftHistory> {
         val ids = planned.map { it.exerciseId }.distinct()
         val refs = dao.getExerciseSessionRefs(ids).filter { !it.lighter }.groupBy { it.exerciseId }
         val wanted = planned.associate { pe ->
             val all = refs[pe.exerciseId].orEmpty()
             val sameTargets = all.filter { it.target == pe.toTarget() }
-            pe.id to sameTargets.ifEmpty { all }.groupBy { it.sessionId }.values.take(sessions)
+            val current = sameTargets.isNotEmpty() && sameTargets.first().startedAt >= all.first().startedAt - SAME_TARGETS_WINDOW
+            pe.id to (if (current) sameTargets else all).groupBy { it.sessionId }.values.take(sessions)
         }
         val sessionIds = wanted.values.flatten().map { it.first().sessionId }.distinct()
         val sets = dao.getCompletedSets(sessionIds, ids).filter { it.set.setType != SetType.WARMUP }.groupBy { it.set.sessionExerciseId }
-        return wanted.mapValues { (_, past) ->
-            past.mapNotNull { entries ->
+        return planned.associate { pe ->
+            val past = wanted.getValue(pe.id)
+            val lifted = past.mapNotNull { entries ->
                 val lifts = entries.flatMap { sets[it.sessionExerciseId].orEmpty() }.mapNotNull { it.set.toLift() }
                 val session = entries.first()
                 if (lifts.isEmpty()) null else PastSession(lifts, isRoughDay(session.lighter, session.readiness, session.feel))
             }
+            val newest = past.firstOrNull()?.first()?.target
+            pe.id to LiftHistory(lifted, otherRepRange = past.isNotEmpty() && (newest?.repMin != pe.repMin || newest.repMax != pe.repMax))
         }
     }
 
@@ -600,15 +612,15 @@ class WorkoutRepository(
         val now = clock.now()
         dao.endSession(sessionId, now)
         recordPersonalRecords(sessionId, now)
-        advanceFiveThreeOne(sessionId)
+        advanceCycles(sessionId)
     }
 
     /**
-     * Moves each 5/3/1 lift done in the session on to its next week (and training max), in the
+     * Moves each 5/3/1 and Strength lift done in the session on to its next week (and training max), in the
      * plan, so every phone and the website see it. A lift made easier doesn't move, nor does one
      * swapped for another or one whose plan week changed while it was being done.
      */
-    private suspend fun advanceFiveThreeOne(sessionId: Long) {
+    private suspend fun advanceCycles(sessionId: Long) {
         val session = dao.getSessionWithExercises(sessionId) ?: return
         val unit = preferences.preferences.first().weightUnit
         session.exercises.forEach { done ->
@@ -616,11 +628,34 @@ class WorkoutRepository(
             val pe = done.planExercise ?: return@forEach
             val trainingMax = pe.trainingMaxKg ?: return@forEach
             if (done.sessionExercise.substitutedFromExerciseId != null || done.sessionExercise.progressionReason == ProgressionReason.DELOAD) return@forEach
-            val amrapReps = done.sets.firstOrNull { it.isAmrap && it.completedAt != null }?.reps
-            val (nextMax, nextWeek) = FiveThreeOne.advance(trainingMax, week, amrapReps, done.exercise.toModel(), unit)
+            val exercise = done.exercise.toModel()
+            val (nextMax, nextWeek) = if (pe.isWave) {
+                val missedBefore = !isRoughDay(lighter = false, session.session.readiness, session.session.feel) &&
+                    missedWeekBefore(pe, trainingMax, week, sessionId, exercise, unit)
+                StrengthWave.advance(trainingMax, week, done.workedSets(), missedBefore, exercise, unit)
+            } else {
+                val amrapReps = done.sets.firstOrNull { it.isAmrap && it.completedAt != null }?.reps
+                FiveThreeOne.advance(trainingMax, week, amrapReps, exercise, unit)
+            }
             planDao.advanceCycle(pe.id, fromWeek = week, trainingMaxKg = nextMax, cycleWeek = nextWeek)
         }
     }
+
+    /** Whether the time before [sessionId] was the same [week] of [pe]'s wave, done as planned and missed on a normal day. */
+    private suspend fun missedWeekBefore(
+        pe: PlanExerciseEntity, trainingMaxKg: Double, week: Int, sessionId: Long, exercise: Exercise, unit: WeightUnit,
+    ): Boolean {
+        val before = dao.getPlanExerciseBefore(pe.id, sessionId) ?: return false
+        val entry = before.sessionExercise
+        if (entry.cycleWeek != week || entry.exerciseId != pe.exerciseId || entry.progressionReason == ProgressionReason.DELOAD) return false
+        val day = dao.getSessionWithExercises(entry.sessionId)?.session ?: return false
+        return !isRoughDay(lighter = false, day.readiness, day.feel) &&
+            StrengthWave.missed(trainingMaxKg, week, before.workedSets(), exercise, unit)
+    }
+
+    /** The working sets done, as [StrengthWave] reads them. */
+    private fun SessionExerciseWithSets.workedSets(): List<SetTarget> =
+        workingSets().filter { it.completedAt != null }.map { SetTarget(it.weightKg, it.reps ?: 0, it.isAmrap) }
 
     private suspend fun recordPersonalRecords(sessionId: Long, achievedAt: Instant) {
         val session = dao.getSessionWithExercises(sessionId) ?: return
@@ -718,3 +753,10 @@ data class ActiveSession(val id: Long, val startedAt: Instant)
 
 /** A logged set as history for progression, records and plateaus; null when it lifted nothing (no reps). */
 internal fun SetEntryEntity.toLift(): LoggedSet? = reps?.takeIf { isLift(it) }?.let { LoggedSet(weightKg, it, rir) }
+
+/** Work done to the same targets this long before a lift's latest session is still where the lifter is. */
+private val SAME_TARGETS_WINDOW = 28.days
+
+/** The sets of [week] for a lift with a training max: its Strength wave or 5/3/1. */
+private fun PlanExerciseEntity.cycleSets(trainingMaxKg: Double, week: Int, exercise: Exercise, unit: WeightUnit): List<SetTarget> =
+    if (isWave) StrengthWave.targets(trainingMaxKg, week, exercise, unit) else FiveThreeOne.targets(trainingMaxKg, week, exercise, unit)

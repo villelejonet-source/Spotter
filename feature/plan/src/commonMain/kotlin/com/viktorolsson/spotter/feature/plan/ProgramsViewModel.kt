@@ -14,13 +14,10 @@ import com.viktorolsson.spotter.core.data.repository.UserPreferencesRepository
 import com.viktorolsson.spotter.core.data.repository.UserProfileRepository
 import com.viktorolsson.spotter.core.engine.GeneratedPlan
 import com.viktorolsson.spotter.core.engine.KnownLifts
-import com.viktorolsson.spotter.core.engine.LiftResult
 import com.viktorolsson.spotter.core.engine.PlanGenerator
 import com.viktorolsson.spotter.core.engine.PlanInput
-import com.viktorolsson.spotter.core.engine.forProgram
 import com.viktorolsson.spotter.core.engine.suitedPrograms
 import com.viktorolsson.spotter.core.model.EffortScale
-import com.viktorolsson.spotter.core.model.PersonalRecordType
 import com.viktorolsson.spotter.core.model.Program
 import com.viktorolsson.spotter.core.model.UserProfile
 import com.viktorolsson.spotter.core.model.program
@@ -37,7 +34,6 @@ import kotlinx.coroutines.withContext
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.todayIn
 import kotlin.time.Clock
-import kotlin.time.Duration.Companion.days
 
 data class ProgramsUiState(
     val loading: Boolean = true,
@@ -66,7 +62,7 @@ class ProgramsViewModel(
 data class ProgramPreviewUiState(
     val program: Program,
     val generated: GeneratedPlan? = null,
-    /** No recent bench, squat or deadlift to start from: weights are estimated from the profile. */
+    /** Nothing logged to start from: weights are estimated from the profile. */
     val estimated: Boolean = false,
     val effortScale: EffortScale = EffortScale.OFF,
     val saving: Boolean = false,
@@ -74,8 +70,7 @@ data class ProgramPreviewUiState(
 
 /**
  * The plan a program would give, built from the saved profile (no questionnaire), and the
- * switch to it. Starting weights come from the last [RECENT] of 1RM records on the three
- * anchor lifts, as the questionnaire's "recent set" answers would.
+ * switch to it. Starting weights come from the lifts already logged, whatever program they were for.
  */
 class ProgramPreviewViewModel(
     savedStateHandle: SavedStateHandle,
@@ -98,7 +93,7 @@ class ProgramPreviewViewModel(
         viewModelScope.launchReporting(errors, Failure.ACTION) {
             val profile = profileRepository.get() ?: return@launchReporting
             val library = exerciseRepository.observeAll().first()
-            val known = knownLifts()
+            val logged = historyRepository.knownLifts()
             val generated = withContext(Dispatchers.Default) {
                 PlanGenerator().generate(
                     PlanInput(
@@ -106,11 +101,12 @@ class ProgramPreviewViewModel(
                         library = library,
                         today = clock.todayIn(TimeZone.currentSystemDefault()),
                         now = clock.now(),
-                        knownLifts = known,
-                    ).forProgram(program),
+                        knownLifts = KnownLifts(logged = logged),
+                        program = program,
+                    ),
                 )
             }
-            _uiState.update { it.copy(generated = generated, estimated = known == KnownLifts()) }
+            _uiState.update { it.copy(generated = generated, estimated = logged.isEmpty()) }
         }
     }
 
@@ -128,21 +124,5 @@ class ProgramPreviewViewModel(
             throw e
         }
         onDone()
-    }
-
-    private suspend fun knownLifts(): KnownLifts {
-        val since = clock.now() - RECENT
-        suspend fun recent(exerciseId: String): LiftResult? = historyRepository.observeExerciseRecords(exerciseId).first()
-            .filter { it.type == PersonalRecordType.ESTIMATED_1RM && it.achievedAt >= since }
-            .maxByOrNull { it.value }
-            ?.let { record -> LiftResult(record.weightKg ?: return@let null, record.reps ?: return@let null) }
-        return KnownLifts(bench = recent(BENCH), squat = recent(SQUAT), deadlift = recent(DEADLIFT))
-    }
-
-    private companion object {
-        val RECENT = 90.days
-        const val BENCH = "barbell-bench-press"
-        const val SQUAT = "back-squat"
-        const val DEADLIFT = "deadlift"
     }
 }

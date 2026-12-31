@@ -6,8 +6,8 @@ import { useEffect, useMemo, useState, useTransition, type ReactNode } from "rea
 import { savePlan } from "@/app/actions/plans";
 import { newSyncId } from "@/lib/ids";
 import { parseDecimal } from "@/lib/number-input";
-import { BODYWEIGHT, cycleWeekLabel, EFFORT_LABEL, EQUIPMENT_LABELS, FIVE_THREE_ONE_LABEL, GOAL_LABELS, label, MUSCLE_LABELS, PROGRESSION_RULE_LABELS, SPLIT_LABELS } from "@/lib/labels";
-import { fromUnit, GOALS, isTimed, MUSCLES, PROGRESSION_RULES, SPLIT_TYPES, toUnit, unitLabel, type WeightUnit } from "@/lib/model";
+import { BODYWEIGHT, cycleWeekLabel, EFFORT_LABEL, EQUIPMENT_LABELS, FIVE_THREE_ONE_LABEL, GOAL_LABELS, label, MUSCLE_LABELS, PROGRESSION_RULE_LABELS, SPLIT_LABELS, STRENGTH_LABEL } from "@/lib/labels";
+import { formatWaveWeek, fromUnit, GOALS, isTimed, MUSCLES, PROGRESSION_RULES, SPLIT_TYPES, toUnit, unitLabel, type WeightUnit } from "@/lib/model";
 import type { DayDraft, ExerciseDraft, PlanDraft, PlanVersions } from "@/lib/sync-writer";
 import { ConfirmDialog, Dialog } from "./dialog";
 import { Badge, Button, Card, Chip, Field, IconButton, InlineMessage, inputClass, inputClasses } from "./ui";
@@ -45,16 +45,19 @@ function move<T>(list: T[], from: number, to: number): T[] {
   return next;
 }
 
-/** The progression menu's 5/3/1 entry: not a stored rule, but a training max on the exercise. */
+/** The progression menu's 5/3/1 and Strength entries: not stored rules, but a training max on the exercise. */
 const FIVE_THREE_ONE = "FIVE_THREE_ONE";
+const STRENGTH = "STRENGTH";
 
 /**
- * Picking a progression: 5/3/1 gives the lift a training max (its starting weight, or a
+ * Picking a progression: 5/3/1 or Strength gives the lift a training max (its starting weight, or a
  * placeholder to edit) on the linear rule older apps fall back to; any other rule clears it.
  */
 function progressionChange(e: ExerciseDraft, value: string): Partial<ExerciseDraft> {
-  if (value === FIVE_THREE_ONE) return { progression_rule: "LINEAR", training_max_kg: e.training_max_kg ?? e.starting_weight_kg ?? 60, cycle_week: 1 };
-  return { progression_rule: value as ExerciseDraft["progression_rule"], training_max_kg: null, cycle_week: 1 };
+  if (value === FIVE_THREE_ONE || value === STRENGTH) {
+    return { progression_rule: "LINEAR", training_max_kg: e.training_max_kg ?? e.starting_weight_kg ?? 60, cycle_week: 1, is_wave: value === STRENGTH };
+  }
+  return { progression_rule: value as ExerciseDraft["progression_rule"], training_max_kg: null, cycle_week: 1, is_wave: false };
 }
 
 function newExercise(exerciseId: string): ExerciseDraft {
@@ -72,6 +75,7 @@ function newExercise(exerciseId: string): ExerciseDraft {
     starting_weight_kg: null,
     training_max_kg: null,
     cycle_week: 1,
+    is_wave: false,
   };
 }
 
@@ -234,7 +238,8 @@ export function PlanEditor({
                 {day.exercises.map((e, i) => {
                   const name = nameOf(e.exercise_id);
                   const timed = isTimed(e.exercise_id);
-                  const fiveThreeOne = e.training_max_kg != null;
+                  const cycle = e.training_max_kg == null ? null : e.is_wave ? STRENGTH : FIVE_THREE_ONE;
+                  const cycleLabel = e.is_wave ? STRENGTH_LABEL : FIVE_THREE_ONE_LABEL;
                   return (
                     <li key={e.sync_id} className={clsx("grid grid-cols-4 gap-x-2 gap-y-3 px-4 py-3 xl:py-2", EXERCISE_GRID)}>
                       {/* One row on wide screens; on phones the name and buttons, then the fields in a grid below. */}
@@ -273,14 +278,14 @@ export function PlanEditor({
                       <ExerciseField caption="Rest (s)">
                         <input type="number" min={0} max={900} step={15} className={compact} aria-label={`Rest in seconds for ${name}`} value={e.rest_seconds} onChange={(x) => setExercise(dayIndex, i, { rest_seconds: Number(x.target.value) })} />
                       </ExerciseField>
-                      {fiveThreeOne ? (
+                      {cycle ? (
                         <ExerciseField caption={`Training max (${unitLabel(unit)})`}>
                           <WeightInput
                             className={compact}
-                            label={`5/3/1 training max in ${unitLabel(unit)} for ${name}`}
+                            label={`${cycleLabel} training max in ${unitLabel(unit)} for ${name}`}
                             valueKg={e.training_max_kg}
                             unit={unit}
-                            onChange={(kg) => setExercise(dayIndex, i, kg == null ? { training_max_kg: null, cycle_week: 1 } : { training_max_kg: kg })}
+                            onChange={(kg) => setExercise(dayIndex, i, kg == null ? { training_max_kg: null, cycle_week: 1, is_wave: false } : { training_max_kg: kg })}
                           />
                         </ExerciseField>
                       ) : (
@@ -298,12 +303,12 @@ export function PlanEditor({
                         <input type="number" min={1} max={50} className={compact} aria-label={`Superset group for ${name}`} placeholder="–" value={e.superset_group ?? ""} onChange={(x) => setExercise(dayIndex, i, { superset_group: num(x.target.value) })} />
                       </ExerciseField>
                       <ExerciseField caption="Progression" className="col-span-4 xl:col-span-1">
-                        {/* The 5/3/1 week sits in the same cell, so the wide-screen row keeps its columns. */}
+                        {/* The week of the cycle sits in the same cell, so the wide-screen row keeps its columns. */}
                         <div className="flex flex-col gap-1">
                           <select
                             className={clsx(compact, "font-sans")}
                             aria-label={`Progression for ${name}`}
-                            value={fiveThreeOne ? FIVE_THREE_ONE : e.progression_rule}
+                            value={cycle ?? e.progression_rule}
                             onChange={(x) => setExercise(dayIndex, i, progressionChange(e, x.target.value))}
                           >
                             {PROGRESSION_RULES.map((r) => (
@@ -311,13 +316,14 @@ export function PlanEditor({
                                 {PROGRESSION_RULE_LABELS[r]}
                               </option>
                             ))}
+                            {!timed && <option value={STRENGTH}>{STRENGTH_LABEL}</option>}
                             {!timed && <option value={FIVE_THREE_ONE}>{FIVE_THREE_ONE_LABEL}</option>}
                           </select>
-                          {fiveThreeOne && (
-                            <select className={clsx(compact, "font-sans")} aria-label={`5/3/1 week for ${name}`} value={e.cycle_week} onChange={(x) => setExercise(dayIndex, i, { cycle_week: Number(x.target.value) })}>
+                          {cycle && (
+                            <select className={clsx(compact, "font-sans")} aria-label={`${cycleLabel} week for ${name}`} value={e.cycle_week} onChange={(x) => setExercise(dayIndex, i, { cycle_week: Number(x.target.value) })}>
                               {[1, 2, 3, 4].map((w) => (
                                 <option key={w} value={w}>
-                                  {cycleWeekLabel(w)}
+                                  {e.is_wave ? formatWaveWeek(w) : cycleWeekLabel(w)}
                                 </option>
                               ))}
                             </select>

@@ -216,6 +216,7 @@ val Program.labelRes: StringResource
         Program.FULL_BODY -> Res.string.program_full_body
         Program.UPPER_LOWER -> Res.string.program_upper_lower
         Program.PUSH_PULL_LEGS -> Res.string.program_ppl
+        Program.STRENGTH -> Res.string.program_strength
         Program.FIVE_THREE_ONE -> Res.string.program_531
     }
 
@@ -225,6 +226,7 @@ val Program.pitchRes: StringResource
         Program.FULL_BODY -> Res.string.program_full_body_pitch
         Program.UPPER_LOWER -> Res.string.program_upper_lower_pitch
         Program.PUSH_PULL_LEGS -> Res.string.program_ppl_pitch
+        Program.STRENGTH -> Res.string.program_strength_pitch
         Program.FIVE_THREE_ONE -> Res.string.program_531_pitch
     }
 
@@ -234,6 +236,7 @@ val Program.forRes: StringResource
         Program.FULL_BODY -> Res.string.program_full_body_for
         Program.UPPER_LOWER -> Res.string.program_upper_lower_for
         Program.PUSH_PULL_LEGS -> Res.string.program_ppl_for
+        Program.STRENGTH -> Res.string.program_strength_for
         Program.FIVE_THREE_ONE -> Res.string.program_531_for
     }
 
@@ -242,15 +245,21 @@ val Program.weekRes: StringResource
         Program.FULL_BODY -> Res.string.program_full_body_week
         Program.UPPER_LOWER -> Res.string.program_upper_lower_week
         Program.PUSH_PULL_LEGS -> Res.string.program_ppl_week
+        Program.STRENGTH -> Res.string.program_strength_week
         Program.FIVE_THREE_ONE -> Res.string.program_531_week
     }
 
-/** How its weights go up: the splits share the generator's rules, 5/3/1 has its own. */
+/** How its weights go up: the splits share the generator's rules, Strength and 5/3/1 have their own. */
 val Program.progressRes: StringResource
-    get() = if (this == Program.FIVE_THREE_ONE) Res.string.program_531_progress else Res.string.program_split_progress
+    get() = when (this) {
+        Program.STRENGTH -> Res.string.program_strength_progress
+        Program.FIVE_THREE_ONE -> Res.string.program_531_progress
+        else -> Res.string.program_split_progress
+    }
 
 val ProgramBlocker.labelRes: StringResource
     get() = when (this) {
         ProgramBlocker.NEEDS_BARBELL -> Res.string.program_needs_barbell
+        ProgramBlocker.NEEDS_WEIGHTS -> Res.string.program_needs_weights
         ProgramBlocker.NEEDS_THREE_DAYS -> Res.string.program_needs_three_days
     }

@@ -7,6 +7,7 @@ import com.viktorolsson.spotter.core.model.MovementPattern
 import com.viktorolsson.spotter.core.model.Plan
 import com.viktorolsson.spotter.core.model.PlanDay
 import com.viktorolsson.spotter.core.model.PlanExercise
+import com.viktorolsson.spotter.core.model.Program
 import com.viktorolsson.spotter.core.model.ProgressionRule
 import com.viktorolsson.spotter.core.model.Sex
 import com.viktorolsson.spotter.core.model.SplitType
@@ -23,10 +24,11 @@ data class PlanInput(
     val today: LocalDate,
     val now: Instant,
     val knownLifts: KnownLifts = KnownLifts(),
-    /** FULL_BODY, UPPER_LOWER or PUSH_PULL_LEGS to override the automatic choice. */
-    val splitOverride: SplitType? = null,
-    /** Wendler's 5/3/1 instead of a split: four barbell days (see [FiveThreeOne]); needs a barbell. */
-    val fiveThreeOne: Boolean = false,
+    /**
+     * The program to build instead of the automatic split. 5/3/1 is four barbell days (see [FiveThreeOne]);
+     * Strength has strength prescriptions, and a [StrengthWave] on the main lifts it suits.
+     */
+    val program: Program? = null,
 )
 
 data class GeneratedPlan(
@@ -46,12 +48,13 @@ data class GeneratedPlan(
 class PlanGenerator {
 
     fun generate(input: PlanInput): GeneratedPlan {
-        val profile = input.profile
+        val strengthWaves = input.program == Program.STRENGTH
+        val profile = if (strengthWaves) input.profile.copy(goal = Goal.STRENGTH) else input.profile
         val age = profile.birthDate.yearsUntil(input.today)
         val selector = ExerciseSelector(profile, input.library, age)
-        val weights = StartingWeights(profile, input.knownLifts, age)
-        if (input.fiveThreeOne) fiveThreeOne(input, age, selector, weights)?.let { return it }
-        val split = chooseSplit(profile.daysPerWeek, profile.experience, input.splitOverride)
+        val weights = StartingWeights(profile, input.knownLifts, age, input.library)
+        if (input.program == Program.FIVE_THREE_ONE) fiveThreeOne(input, age, selector, weights)?.let { return it }
+        val split = chooseSplit(profile.daysPerWeek, profile.experience, input.program?.split)
         val templates = dayTemplates(split, profile.daysPerWeek)
 
         val usedInPlan = mutableSetOf<String>()
@@ -60,7 +63,7 @@ class PlanGenerator {
 
         val days = templates.mapIndexed { index, template ->
             val planned = builtByKey.getOrPut(template.key) {
-                buildDay(template, profile, age, selector, weights, usedInPlan, unfilled)
+                buildDay(template, profile, age, selector, weights, usedInPlan, unfilled, strengthWaves)
                     .also { day -> usedInPlan += day.map { it.exercise.id } }
             }
             PlanDay(
@@ -72,7 +75,7 @@ class PlanGenerator {
         }
         val plan = Plan(
             id = 0,
-            name = planName(split, profile.daysPerWeek),
+            name = if (strengthWaves) "Strength · ${profile.daysPerWeek} days" else planName(split, profile.daysPerWeek),
             splitType = split,
             goal = profile.goal,
             createdAt = input.now,
@@ -105,7 +108,7 @@ class PlanGenerator {
             }
             val mainPlanned = PlanExercise(
                 id = 0, exercise = main, position = 0, sets = 3, repMin = 1, repMax = 5, targetRir = null,
-                restSeconds = FIVE_THREE_ONE_REST, progressionRule = ProgressionRule.LINEAR, supersetGroup = null, startingWeightKg = null,
+                restSeconds = HEAVY_REST, progressionRule = ProgressionRule.LINEAR, supersetGroup = null, startingWeightKg = null,
                 trainingMaxKg = FiveThreeOne.trainingMaxFrom(oneRepMax, main, profile.units), cycleWeek = 1,
             )
             PlanDay(0, index, day.name, listOf(mainPlanned) + assistance.mapIndexed { i, p -> p.toPlanExercise(i + 1) })
@@ -120,10 +123,12 @@ class PlanGenerator {
         val sets: Int,
         val repMin: Int,
         val repMax: Int,
-        val rir: Int,
+        val rir: Int?,
         val rest: Int,
         val progression: ProgressionRule,
         val startingWeightKg: Double?,
+        /** Set for a lift that runs a [StrengthWave]. */
+        val waveMaxKg: Double? = null,
         var supersetGroup: Int? = null,
     ) {
         fun toPlanExercise(position: Int) = PlanExercise(
@@ -138,6 +143,8 @@ class PlanGenerator {
             progressionRule = progression,
             supersetGroup = supersetGroup,
             startingWeightKg = startingWeightKg,
+            trainingMaxKg = waveMaxKg,
+            isWave = waveMaxKg != null,
         )
     }
 
@@ -149,6 +156,7 @@ class PlanGenerator {
         weights: StartingWeights,
         usedInPlan: Set<String>,
         unfilled: MutableSet<MovementPattern>,
+        strengthWaves: Boolean,
     ): List<Planned> {
         // Priority order: mains, secondaries, focus accessories, then regular accessories.
         val usedInDay = mutableSetOf<String>()
@@ -160,7 +168,12 @@ class PlanGenerator {
                 return@mapNotNull null
             }
             usedInDay += exercise.id
-            prescribe(exercise, slot.role, profile, age, weights)
+            if (strengthWaves && slot.role == SlotRole.MAIN) {
+                // A main lift that can't do waves (a row, a push-up) trains in the middle of the strength ranges.
+                wave(exercise, profile, weights) ?: prescribe(exercise, SlotRole.SECONDARY, profile, age, weights)
+            } else {
+                prescribe(exercise, slot.role, profile, age, weights)
+            }
         }
 
         val base = fill(template.slots.filter { it.role != SlotRole.ACCESSORY })
@@ -187,6 +200,23 @@ class PlanGenerator {
             if (profile.goal == Goal.FAT_LOSS) pairAccessoriesIntoSupersets(planned)
         }
         return planned
+    }
+
+    /** [exercise] on a [StrengthWave] from its estimated 1RM; null when it doesn't suit one or has no estimate. */
+    private fun wave(exercise: Exercise, profile: UserProfile, weights: StartingWeights): Planned? {
+        val oneRepMax = weights.oneRepMaxKg(exercise)?.takeIf { StrengthWave.suits(exercise) } ?: return null
+        return Planned(
+            exercise = exercise,
+            role = SlotRole.MAIN,
+            sets = StrengthWave.SETS,
+            repMin = StrengthWave.REPS.first,
+            repMax = StrengthWave.REPS.last,
+            rir = null,
+            rest = HEAVY_REST,
+            progression = ProgressionRule.LINEAR,
+            startingWeightKg = null,
+            waveMaxKg = FiveThreeOne.trainingMaxFrom(oneRepMax, exercise, profile.units),
+        )
     }
 
     private fun prescribe(
@@ -258,8 +288,8 @@ class PlanGenerator {
         private const val WORK_SECONDS_PER_SET = 40
         private const val WARM_UP_MINUTES = 5
 
-        /** Rest after a 5/3/1 main-lift set: heavy, low-rep work. */
-        private const val FIVE_THREE_ONE_REST = 180
+        /** Rest after a 5/3/1 or Strength main-lift set: heavy, low-rep work. */
+        private const val HEAVY_REST = 180
 
         fun chooseSplit(days: Int, experience: ExperienceLevel, override: SplitType?): SplitType = when (override) {
             SplitType.FULL_BODY -> SplitType.FULL_BODY

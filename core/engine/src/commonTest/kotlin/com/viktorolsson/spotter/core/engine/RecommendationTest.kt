@@ -297,7 +297,7 @@ class RecommendationTest {
     @Test
     fun `a 5-3-1 lift is never called stalled or falling`() {
         fun falling() = listOf(80.0, 82.5, 75.0).mapIndexed { i, w -> ExerciseExposure(today.minus(14L - i * 7, DateTimeUnit.DAY), List(3) { LoggedSet(w, 8) }) }
-        val plan = listOf(slot("barbell-bench-press", 1).copy(fiveThreeOne = true), slot("barbell-row", 2).copy(fiveThreeOne = true))
+        val plan = listOf(slot("barbell-bench-press", 1).copy(runsCycle = true), slot("barbell-row", 2).copy(runsCycle = true))
         val history = mapOf("barbell-bench-press" to falling(), "barbell-row" to falling())
         assertTrue(RecommendationEngine.evaluate(ctx(plan, history, recentRir = listOf(0, 0, 1, 0))).isEmpty())
     }

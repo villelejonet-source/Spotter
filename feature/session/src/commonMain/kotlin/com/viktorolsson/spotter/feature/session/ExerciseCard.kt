@@ -109,11 +109,14 @@ import com.viktorolsson.spotter.feature.session.resources.warmup_add
 import com.viktorolsson.spotter.core.ui.uppercaseLocal
 import com.viktorolsson.spotter.core.engine.FiveThreeOne
 import com.viktorolsson.spotter.core.model.WeightUnit
+import com.viktorolsson.spotter.core.ui.formatWaveWeek
 import com.viktorolsson.spotter.core.ui.formatWeight
 import org.jetbrains.compose.resources.pluralStringResource
 import com.viktorolsson.spotter.feature.session.resources.five31_amrap
 import com.viktorolsson.spotter.feature.session.resources.five31_deload_week
 import com.viktorolsson.spotter.feature.session.resources.five31_week
+import com.viktorolsson.spotter.feature.session.resources.wave_amrap
+import com.viktorolsson.spotter.feature.session.resources.wave_week
 
 /**
  * Everything a card can ask the screen to do. One instance serves every card (each
@@ -249,7 +252,7 @@ internal fun ExerciseCard(
             val week = exercise.cycleWeek
             val trainingMax = exercise.target?.trainingMaxKg
             if (week != null && trainingMax != null) {
-                FiveThreeOneNote(week, trainingMax, exercise.sets.firstOrNull { it.isAmrap }?.reps, preferences.weightUnit)
+                CycleNote(week, trainingMax, exercise.target?.isWave == true, exercise.sets.firstOrNull { it.isAmrap }?.reps, preferences.weightUnit)
             } else exercise.target?.let { target ->
                 val range = formatTarget(target.sets, target.repMin, target.repMax, timed)
                 // Reps in reserve don't apply to a hold.
@@ -354,20 +357,23 @@ internal fun ExerciseCard(
     }
 }
 
-/** A 5/3/1 lift: its week and training max, and what the AMRAP set asks for. */
+/** A 5/3/1 or Strength ([isWave]) lift: its week and training max, and what the AMRAP set asks for. */
 @Composable
-private fun FiveThreeOneNote(week: Int, trainingMaxKg: Double, amrapReps: Int?, unit: WeightUnit) {
+private fun CycleNote(week: Int, trainingMaxKg: Double, isWave: Boolean, amrapReps: Int?, unit: WeightUnit) {
     Column(Modifier.padding(horizontal = Dimens.CardPadding), verticalArrangement = Arrangement.spacedBy(Spacing.xxs)) {
         val max = formatWeight(trainingMaxKg, unit)
         Text(
-            if (week >= FiveThreeOne.DELOAD_WEEK) stringResource(Res.string.five31_deload_week, max)
-            else stringResource(Res.string.five31_week, week, max),
+            when {
+                isWave -> stringResource(Res.string.wave_week, formatWaveWeek(week), max)
+                week >= FiveThreeOne.DELOAD_WEEK -> stringResource(Res.string.five31_deload_week, max)
+                else -> stringResource(Res.string.five31_week, week, max)
+            },
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         if (amrapReps != null) {
             Text(
-                pluralStringResource(Res.plurals.five31_amrap, amrapReps, amrapReps),
+                if (isWave) stringResource(Res.string.wave_amrap, amrapReps) else pluralStringResource(Res.plurals.five31_amrap, amrapReps, amrapReps),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.primary,
             )

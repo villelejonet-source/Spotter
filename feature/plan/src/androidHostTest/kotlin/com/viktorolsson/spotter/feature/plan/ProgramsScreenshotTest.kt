@@ -78,5 +78,8 @@ class ProgramsScreenshotTest {
     fun preview_light() = capture("program_preview_light", dark = false) { ProgramPreviewScreen(preview, onBack = {}, onSwitch = {}) }
 
     @Test
+    fun strength_light() = capture("programs_strength_light", dark = false) { Programs(list, expanded = Program.STRENGTH) }
+
+    @Test
     fun preview_dark() = capture("program_preview_dark", dark = true) { ProgramPreviewScreen(preview, onBack = {}, onSwitch = {}) }
 }

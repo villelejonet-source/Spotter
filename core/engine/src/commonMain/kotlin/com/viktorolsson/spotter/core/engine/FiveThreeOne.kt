@@ -56,16 +56,22 @@ object FiveThreeOne {
         val current = week.coerceIn(1, DELOAD_WEEK)
         val minimum = amrapMinimum(current)
         if (minimum == null) {
-            val raised = LoadFactors.snap(trainingMaxKg + Progression.increment(exercise, ProgressionRule.LINEAR, unit), exercise, unit)
-            return raised to 1
+            return raised(trainingMaxKg, exercise, unit) to 1
         }
         if (amrapReps == null) return trainingMaxKg to current
         if (amrapReps < minimum) {
-            val lowered = LoadFactors.roundDown(trainingMaxKg * RESET_FACTOR, exercise, unit) ?: trainingMaxKg
-            return lowered to current
+            return lowered(trainingMaxKg, exercise, unit) to current
         }
         return trainingMaxKg to current + 1
     }
+
+    /** The training max after a finished cycle. */
+    internal fun raised(trainingMaxKg: Double, exercise: Exercise, unit: WeightUnit): Double =
+        LoadFactors.snap(trainingMaxKg + Progression.increment(exercise, ProgressionRule.LINEAR, unit), exercise, unit)
+
+    /** The training max after a reset. */
+    internal fun lowered(trainingMaxKg: Double, exercise: Exercise, unit: WeightUnit): Double =
+        LoadFactors.roundDown(trainingMaxKg * RESET_FACTOR, exercise, unit) ?: trainingMaxKg
 
     /** A starting training max from an estimated 1RM: 90 % of it, rounded down to a loadable weight. */
     fun trainingMaxFrom(oneRepMaxKg: Double, exercise: Exercise, unit: WeightUnit): Double =

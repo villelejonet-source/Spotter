@@ -48,17 +48,18 @@ interface PlanDao {
     @Query(
         """
         UPDATE plan_exercise SET exerciseId = :exerciseId, startingWeightKg = :startingWeightKg, repMin = :repMin,
-            repMax = :repMax, trainingMaxKg = :trainingMaxKg, cycleWeek = :cycleWeek
+            repMax = :repMax, trainingMaxKg = :trainingMaxKg, cycleWeek = :cycleWeek, isWave = :isWave
         WHERE id = :planExerciseId
         """,
     )
     suspend fun replaceExercise(
         planExerciseId: Long, exerciseId: String, startingWeightKg: Double?, repMin: Int, repMax: Int, trainingMaxKg: Double?, cycleWeek: Int,
+        isWave: Boolean,
     )
 
     /** Puts a swap ([PlanExercise.swappedFor]) in the plan: future sessions use the new exercise. */
     suspend fun replaceExercise(swapped: PlanExercise) = with(swapped) {
-        replaceExercise(id, exercise.id, startingWeightKg, repMin, repMax, trainingMaxKg, cycleWeek)
+        replaceExercise(id, exercise.id, startingWeightKg, repMin, repMax, trainingMaxKg, cycleWeek, isWave)
     }
 
     @Transaction
@@ -68,7 +69,7 @@ interface PlanDao {
     @Query("SELECT COALESCE(MAX(position) + 1, 0) FROM plan_exercise WHERE planDayId = :planDayId")
     suspend fun nextExercisePosition(planDayId: Long): Int
 
-    /** Moves a 5/3/1 lift on, but only from [fromWeek]: an edit made meanwhile (the website) wins. */
+    /** Moves a 5/3/1 or Strength lift on, but only from [fromWeek]: an edit made meanwhile (the website) wins. */
     @Query("UPDATE plan_exercise SET trainingMaxKg = :trainingMaxKg, cycleWeek = :cycleWeek WHERE id = :planExerciseId AND cycleWeek = :fromWeek AND trainingMaxKg IS NOT NULL")
     suspend fun advanceCycle(planExerciseId: Long, fromWeek: Int, trainingMaxKg: Double, cycleWeek: Int)
 

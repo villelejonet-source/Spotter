@@ -11,12 +11,14 @@ import com.viktorolsson.spotter.core.model.Goal
 import com.viktorolsson.spotter.core.model.Limitation
 import com.viktorolsson.spotter.core.model.MovementPattern
 import com.viktorolsson.spotter.core.model.PlanExercise
+import com.viktorolsson.spotter.core.model.Program
 import com.viktorolsson.spotter.core.model.ProgressionRule
 import com.viktorolsson.spotter.core.model.Sex
 import com.viktorolsson.spotter.core.model.SplitType
 import com.viktorolsson.spotter.core.model.WeightUnit
 import com.viktorolsson.spotter.core.model.fromKg
 import com.viktorolsson.spotter.core.model.isTimed
+import com.viktorolsson.spotter.core.model.UserProfile
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -87,12 +89,12 @@ class PlanGeneratorTest {
 
     @Test
     fun `split override is honoured - and PPL needs at least three days`() {
-        assertEquals(SplitType.FULL_BODY, generate(profile(days = 4), override = SplitType.FULL_BODY).plan.splitType)
+        assertEquals(SplitType.FULL_BODY, generate(profile(days = 4), program = Program.FULL_BODY).plan.splitType)
         assertEquals(
             listOf("Full body A", "Full body B", "Full body C", "Full body A"),
-            generate(profile(days = 4), override = SplitType.FULL_BODY).plan.days.map { it.name },
+            generate(profile(days = 4), program = Program.FULL_BODY).plan.days.map { it.name },
         )
-        assertEquals(SplitType.UPPER_LOWER, generate(profile(days = 2), override = SplitType.PUSH_PULL_LEGS).plan.splitType)
+        assertEquals(SplitType.UPPER_LOWER, generate(profile(days = 2), program = Program.PUSH_PULL_LEGS).plan.splitType)
     }
 
     @Test
@@ -174,7 +176,7 @@ class PlanGeneratorTest {
         val main = generate(newLifter, known).allExercises.first { it.progressionRule == ProgressionRule.LINEAR && it.startingWeightKg != null }
         assertTrue(main.repMax > main.repMin, "${main.exercise.id} has a range")
         val firstReps = main.repMin + (main.repMax - main.repMin) / 2
-        val expected = StartingWeights(newLifter, known, ageYears = 30).estimateKg(main.exercise, firstReps, main.targetRir!!)
+        val expected = StartingWeights(newLifter, known, ageYears = 30, Fixtures.library).estimateKg(main.exercise, firstReps, main.targetRir!!)
         assertEquals(expected, main.startingWeightKg, main.exercise.id)
     }
 
@@ -256,7 +258,7 @@ class PlanGeneratorTest {
     @Test
     fun `5-3-1 is four barbell days with a training max on each main lift`() {
         val known = KnownLifts(bench = LiftResult(100.0, 5), squat = LiftResult(140.0, 3), deadlift = LiftResult(180.0, 1))
-        val plan = PlanGenerator().generate(PlanInput(profile(days = 3), Fixtures.library, Fixtures.today, Fixtures.now, known, fiveThreeOne = true)).plan
+        val plan = PlanGenerator().generate(PlanInput(profile(days = 3), Fixtures.library, Fixtures.today, Fixtures.now, known, Program.FIVE_THREE_ONE)).plan
         assertEquals(SplitType.CUSTOM, plan.splitType)
         assertEquals(listOf("Press day", "Deadlift day", "Bench day", "Squat day"), plan.days.map { it.name })
         assertEquals(listOf("overhead-press", "deadlift", "barbell-bench-press", "back-squat"), plan.days.map { it.exercises.first().exercise.id })
@@ -272,5 +274,60 @@ class PlanGeneratorTest {
         assertEquals(105.0, plan.days[2].exercises.first().trainingMaxKg!!, 0.001)
         // Deadlift 180 × 1: 162.
         assertEquals(162.5, plan.days[1].exercises.first().trainingMaxKg!!, 2.5)
+    }
+
+    private fun fiveThreeOneMaxes(known: KnownLifts): Map<String, Double> =
+        PlanGenerator().generate(PlanInput(profile(), Fixtures.library, Fixtures.today, Fixtures.now, known, Program.FIVE_THREE_ONE)).plan
+            .days.map { it.exercises.first() }.associate { it.exercise.id to it.trainingMaxKg!! }
+
+    @Test
+    fun `each main lift starts from its own logged set`() {
+        val maxes = fiveThreeOneMaxes(KnownLifts(logged = mapOf("barbell-bench-press" to LiftResult(50.0, 8), "overhead-press" to LiftResult(45.0, 5))))
+        // Bench 50 × 8 is a 1RM of 63.3 kg, 90 % of it 57. The press is 52.5 → 47.25, not a share of the bench.
+        assertEquals(55.0, maxes.getValue("barbell-bench-press"), 0.001)
+        assertEquals(45.0, maxes.getValue("overhead-press"), 0.001)
+    }
+
+    @Test
+    fun `a set typed in the questionnaire beats the logged one`() {
+        val logged = mapOf("barbell-bench-press" to LiftResult(50.0, 8))
+        assertEquals(105.0, fiveThreeOneMaxes(KnownLifts(bench = LiftResult(100.0, 5), logged = logged)).getValue("barbell-bench-press"), 0.001)
+    }
+
+    @Test
+    fun `a lift never done is estimated from the logged lifts like it`() {
+        // Dumbbell bench 30 kg × 6 per hand: 36 kg, a barbell bench of 90 kg, a training max of 80.
+        val maxes = fiveThreeOneMaxes(KnownLifts(logged = mapOf("dumbbell-bench-press" to LiftResult(30.0, 6))))
+        assertEquals(80.0, maxes.getValue("barbell-bench-press"), 0.001)
+        // Nothing says anything about the squat: still the profile's estimate.
+        assertEquals(fiveThreeOneMaxes(KnownLifts()).getValue("back-squat"), maxes.getValue("back-squat"), 0.001)
+    }
+
+    @Test
+    fun `a very long set does not promise a huge single`() {
+        assertEquals(LiftResult(40.0, 12).estimatedOneRepMax, LiftResult(40.0, 25).estimatedOneRepMax, 0.001)
+    }
+
+    private fun strength(profile: UserProfile, known: KnownLifts = KnownLifts()) =
+        PlanGenerator().generate(PlanInput(profile, Fixtures.library, Fixtures.today, Fixtures.now, known, Program.STRENGTH)).plan
+
+    @Test
+    fun `Strength keeps the upper and lower days and waves its presses - squats and deadlifts`() {
+        val plan = strength(profile(goal = Goal.GENERAL_FITNESS))
+        assertEquals("Strength · 4 days", plan.name)
+        assertEquals(Goal.STRENGTH, plan.goal)
+        assertEquals(listOf("Upper A", "Lower A", "Upper B", "Lower B"), plan.days.map { it.name })
+        val waves = plan.days.map { day -> day.exercises.filter { it.isWave }.map { it.exercise.id } }
+        assertEquals(listOf(listOf("barbell-bench-press"), listOf("back-squat"), listOf("overhead-press"), listOf("deadlift")), waves)
+        plan.days.flatMap { it.exercises }.forEach { assertEquals(it.isWave, it.trainingMaxKg != null, it.exercise.id) }
+        // Rows and pulldowns stay in the middle of the range.
+        assertEquals(5, plan.days[0].exercises.first { it.exercise.movementPattern == MovementPattern.HORIZONTAL_PULL }.repMin)
+    }
+
+    @Test
+    fun `Strength works with dumbbells and starts from what they were loaded with`() {
+        val plan = strength(profile(equipment = Fixtures.dumbbellsOnly), KnownLifts(logged = mapOf("dumbbell-bench-press" to LiftResult(24.0, 8))))
+        // 24 × 8 is a 1RM of 30.4 kg a hand, 90 % of it 27.4.
+        assertEquals(26.0, plan.days[0].exercises.first { it.isWave }.trainingMaxKg!!, 0.001)
     }
 }

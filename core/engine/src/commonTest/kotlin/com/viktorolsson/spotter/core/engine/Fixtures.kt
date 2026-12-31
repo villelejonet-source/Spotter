@@ -87,8 +87,8 @@ object Fixtures {
         limitations = limitations,
     )
 
-    fun generate(profile: UserProfile, known: KnownLifts = KnownLifts(), override: com.viktorolsson.spotter.core.model.SplitType? = null) =
-        PlanGenerator().generate(PlanInput(profile, library, today, now, known, override))
+    fun generate(profile: UserProfile, known: KnownLifts = KnownLifts(), program: com.viktorolsson.spotter.core.model.Program? = null) =
+        PlanGenerator().generate(PlanInput(profile, library, today, now, known, program))
 
     fun describe(generated: GeneratedPlan): String = buildString {
         appendLine("${generated.plan.name} (${generated.plan.splitType}) unfilled=${generated.unfilledPatterns}")

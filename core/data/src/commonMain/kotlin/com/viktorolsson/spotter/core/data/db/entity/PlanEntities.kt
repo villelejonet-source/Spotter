@@ -75,6 +75,9 @@ data class PlanExerciseEntity(
     /** The 5/3/1 week the next session of this lift is: 1–3, then 4 for the deload. */
     @ColumnInfo(defaultValue = "1")
     val cycleWeek: Int = 1,
+    /** With a [trainingMaxKg]: the Strength program's wave. Older apps ignore it and run the lift as 5/3/1. */
+    @ColumnInfo(defaultValue = "0")
+    val isWave: Boolean = false,
     /** Global id for cloud sync; assigned by a database trigger (see SyncSchema). */
     val syncId: String? = null,
     /** Time of the last local change (ms), maintained by a database trigger. */

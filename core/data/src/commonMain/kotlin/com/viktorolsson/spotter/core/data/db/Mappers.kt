@@ -126,9 +126,11 @@ fun PlanExerciseWithExercise.toModel() = PlanExercise(
     startingWeightKg = planExercise.startingWeightKg,
     trainingMaxKg = planExercise.trainingMaxKg,
     cycleWeek = planExercise.cycleWeek,
+    // An older app that takes a lift off its cycle clears only the training max.
+    isWave = planExercise.isWave && planExercise.trainingMaxKg != null,
 )
 
-fun PlanExerciseEntity.toTarget() = PlanTarget(sets = sets, repMin = repMin, repMax = repMax, targetRir = targetRir, progressionRule = progressionRule, trainingMaxKg = trainingMaxKg)
+fun PlanExerciseEntity.toTarget() = PlanTarget(sets = sets, repMin = repMin, repMax = repMax, targetRir = targetRir, progressionRule = progressionRule, trainingMaxKg = trainingMaxKg, isWave = isWave)
 
 fun UserProfileEntity.toModel() = UserProfile(
     sex = sex,

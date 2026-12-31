@@ -2,10 +2,8 @@ package com.viktorolsson.spotter.feature.plan
 
 import android.content.Context
 import androidx.lifecycle.SavedStateHandle
-import com.viktorolsson.spotter.core.data.db.entity.PersonalRecordEntity
 import com.viktorolsson.spotter.core.model.Equipment
 import com.viktorolsson.spotter.core.model.ExperienceLevel
-import com.viktorolsson.spotter.core.model.PersonalRecordType
 import com.viktorolsson.spotter.core.model.Program
 import com.viktorolsson.spotter.core.model.Sex
 import com.viktorolsson.spotter.core.model.UserProfile
@@ -15,7 +13,6 @@ import kotlinx.coroutines.launch
 import kotlinx.datetime.LocalDate
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
-import kotlin.time.Duration.Companion.days
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.room.Room
 import androidx.sqlite.driver.AndroidSQLiteDriver
@@ -130,21 +127,20 @@ class ProgramsViewModelTest {
         backgroundScope.launch { vm.uiState.collect {} }
         until { vm.uiState.value.current != null }
         assertEquals(Program.UPPER_LOWER, vm.uiState.value.current)
-        assertEquals(setOf(Program.UPPER_LOWER, Program.FIVE_THREE_ONE), vm.uiState.value.suited)
+        assertEquals(setOf(Program.UPPER_LOWER, Program.STRENGTH, Program.FIVE_THREE_ONE), vm.uiState.value.suited)
     }
 
     @Test
-    fun switchingTo531StartsFromARecentBench() = runTest(main) {
+    fun switchingTo531StartsFromTheLoggedBench() = runTest(main) {
         graph.seeder.seedIfNeeded()
         graph.userProfiles.save(profile)
         graph.plans.saveAsActive(upperLowerPlan())
-        val recent = PersonalRecordEntity(
-            exerciseId = "barbell-bench-press", type = PersonalRecordType.ESTIMATED_1RM, value = 116.7,
-            weightKg = 100.0, reps = 5, achievedAt = Clock.System.now() - 10.days, sessionId = null,
-        )
-        // An old, heavier record is out of date: the recent one counts.
-        val old = recent.copy(value = 150.0, weightKg = 150.0, reps = 1, achievedAt = Clock.System.now() - 200.days)
-        withContext(Dispatchers.IO) { graph.database.workoutDao().insertRecords(listOf(recent, old)) }
+        val id = graph.workouts.startPlannedWorkout(graph.plans.observeNextDay().first()!!.id)
+        graph.workouts.getSession(id)!!.exercises.single().sets.forEach {
+            graph.workouts.updateSetValues(it.id, 100.0, 5, null)
+            graph.workouts.toggleSetCompleted(it.id)
+        }
+        graph.workouts.finishWorkout(id)
 
         val vm = preview(Program.FIVE_THREE_ONE)
         until { vm.uiState.value.generated != null }

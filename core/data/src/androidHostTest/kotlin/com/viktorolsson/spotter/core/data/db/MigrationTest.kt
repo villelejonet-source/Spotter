@@ -276,6 +276,23 @@ class MigrationTest {
     }
 
     @Test
+    fun migrate12To13KeepsA531LiftOn531AndKeepsTriggers() {
+        helper.createDatabase(12).use { db ->
+            SyncSchema.createTriggers(db)
+            db.execSQL("INSERT INTO exercise (id, name, primaryMuscles, secondaryMuscles, movementPattern, equipment, mechanics, difficulty, unilateral, instructions, isCustom) VALUES ('squat', 'Squat', 'QUADS', '', 'SQUAT', 'BARBELL', 'COMPOUND', 'BEGINNER', 0, '', 0)")
+            db.execSQL("INSERT INTO plan (id, name, splitType, goal, createdAt, isActive) VALUES (1, '5/3/1', 'CUSTOM', 'STRENGTH', 0, 1)")
+            db.execSQL("INSERT INTO plan_day (id, planId, position, name) VALUES (1, 1, 0, 'Squat day')")
+            db.execSQL("INSERT INTO plan_exercise (id, planDayId, exerciseId, position, sets, repMin, repMax, targetRir, restSeconds, progressionRule, supersetGroup, trainingMaxKg, cycleWeek) VALUES (1, 1, 'squat', 0, 3, 1, 5, NULL, 180, 'LINEAR', NULL, 100.0, 3)")
+        }
+        helper.runMigrationsAndValidate(13).use { db ->
+            db.query("SELECT isWave, trainingMaxKg, cycleWeek, syncId FROM plan_exercise WHERE id = 1").use {
+                it.moveToFirst(); assertEquals(0, it.getInt(0)); assertEquals(100, it.getInt(1)); assertEquals(3, it.getInt(2)); assertEquals(32, it.getString(3)!!.length)
+            }
+            assertTrue(SyncSchema.triggersInstalled(db))
+        }
+    }
+
+    @Test
     fun migratingFrom6InstallsTheScheduledSessionTriggers() {
         helper.createDatabase(6).use { SyncSchema.createTriggers(it, upTo = 6) }
         helper.runMigrationsAndValidate(8).use { db ->
